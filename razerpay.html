@@ -232,7 +232,7 @@
     </div>
 
     <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
-      <button type="button" style="width:auto;" onclick="syncTornData(true)">Sync War &amp; Attacks from Torn</button>
+      <button type="button" style="width:auto;" onclick="syncTornData()">Sync War &amp; Attacks from Torn</button>
       <button type="button" class="secondary" style="width:auto;" onclick="refreshSavedWarsList()">Refresh Saved Wars</button>
     </div>
 
@@ -713,7 +713,6 @@
 
       if (keepSelectedWar && prevWarId && rankedWarsCache[prevWarId]) {
         warSelect.value = prevWarId;
-        applyRankedWarSelection(prevWarId, detectedFactionId);
       } else if (sortedEntries.length > 0) {
         const startedWar = sortedEntries.find(([, entry]) => Number((entry.war || entry).start || 0) <= nowSec);
         const chosenId = (startedWar || sortedEntries[0])[0];
@@ -733,34 +732,20 @@
         );
       }
 
-      // Load any existing attacks in Firebase first so we never lose prior pulls
-      let mergedAttacks = {};
-      if (db && fromTs) {
-        try {
-          const existingSnap = await db.ref(`wars/${fromTs}/attacks`).once("value");
-          if (existingSnap.exists()) {
-            mergedAttacks = existingSnap.val() || {};
-          }
-        } catch (_) {}
-      }
-
-      // Fetch backward from `toTs` down to `fromTs`, and if backward returns
-      // fewer than 100 or stops early, also try a forward pass from `fromTs`.
-      const incomingAttacks = {};
+      let cursorFrom = fromTs;
       let pagesFetched = 0;
-      const maxPages = 150;
+      const maxPages = 30;
+      const incomingAttacks = {};
 
-      let cursorTo = toTs;
       for (let page = 0; page < maxPages; page++) {
-        if (cursorTo < fromTs) break;
+        if (cursorFrom > toTs) break;
         setStatus(`Fetching attacks for ${formatTctDate(fromTs)} (page ${page + 1}, ${Object.keys(incomingAttacks).length} loaded)...`);
 
         const atkRes = await fetch(
-          `https://api.torn.com/faction/?selections=attacks&from=${fromTs}&to=${cursorTo}&key=${encodeURIComponent(key)}`
+          `https://api.torn.com/faction/?selections=attacks&from=${cursorFrom}&to=${toTs}&key=${encodeURIComponent(key)}`
         );
         const atkData = await atkRes.json();
         if (atkData.error) {
-          attacksMap = { ...mergedAttacks, ...incomingAttacks };
           recalculate();
           return setStatus(`Torn API Error (${atkData.error.code}): ${atkData.error.error}`, "err");
         }
@@ -771,24 +756,28 @@
         if (entries.length === 0) break;
 
         let newInBatch = 0;
-        let oldestTs = Infinity;
+        let newestTs = 0;
         for (const [atkId, a] of entries) {
           if (!incomingAttacks[atkId]) newInBatch += 1;
           incomingAttacks[atkId] = a;
           const t = Number(a.timestamp_ended || a.timestamp_started || 0);
-          if (t > 0 && t < oldestTs) oldestTs = t;
+          if (t > newestTs) newestTs = t;
         }
 
-        if (newInBatch === 0 || oldestTs === Infinity || oldestTs <= fromTs) {
+        if (entries.length < 100 || newInBatch === 0 || newestTs <= cursorFrom || newestTs >= toTs) {
           break;
         }
-        cursorTo = oldestTs - 1;
+        cursorFrom = newestTs + 1;
       }
 
-      attacksMap = { ...mergedAttacks, ...incomingAttacks };
+      attacksMap = incomingAttacks;
 
-      if (db && fromTs && Object.keys(attacksMap).length > 0) {
-        await db.ref(`wars/${fromTs}/attacks`).update(attacksMap);
+      if (db && fromTs) {
+        if (Object.keys(incomingAttacks).length > 0) {
+          await db.ref(`wars/${fromTs}/attacks`).update(incomingAttacks);
+        }
+        const snap = await db.ref(`wars/${fromTs}/attacks`).once("value");
+        if (snap.exists()) attacksMap = snap.val();
         await refreshSavedWarsList();
         document.getElementById("savedWarSelect").value = String(fromTs);
       }
