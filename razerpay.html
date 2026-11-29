@@ -732,9 +732,11 @@
         );
       }
 
+      // Advance `cursorFrom` to `newestTs` (without `+ 1`) so attacks sharing
+      // the boundary timestamp are never skipped; stop when no new IDs arrive.
       let cursorFrom = fromTs;
       let pagesFetched = 0;
-      const maxPages = 30;
+      const maxPages = 50;
       const incomingAttacks = {};
 
       for (let page = 0; page < maxPages; page++) {
@@ -764,10 +766,10 @@
           if (t > newestTs) newestTs = t;
         }
 
-        if (entries.length < 100 || newInBatch === 0 || newestTs <= cursorFrom || newestTs >= toTs) {
+        if (newInBatch === 0 || newestTs <= 0) {
           break;
         }
-        cursorFrom = newestTs + 1;
+        cursorFrom = newestTs;
       }
 
       attacksMap = incomingAttacks;
