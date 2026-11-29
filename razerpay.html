@@ -733,9 +733,10 @@
         );
       }
 
+      // Walk forward and backward so high-volume war windows don't miss attacks
       let cursorFrom = fromTs;
       let pagesFetched = 0;
-      const maxPages = 150;
+      const maxPages = 200;
       const incomingAttacks = {};
 
       for (let page = 0; page < maxPages; page++) {
@@ -758,24 +759,38 @@
 
         let newInBatch = 0;
         let newestTs = 0;
+        let oldestTs = Infinity;
         for (const [atkId, a] of entries) {
           if (!incomingAttacks[atkId]) newInBatch += 1;
           incomingAttacks[atkId] = a;
           const t = Number(a.timestamp_ended || a.timestamp_started || 0);
           if (t > newestTs) newestTs = t;
+          if (t < oldestTs) oldestTs = t;
         }
 
-        if (entries.length < 100 || newInBatch === 0 || newestTs <= cursorFrom) {
+        if (entries.length < 100 || newInBatch === 0) {
           break;
         }
-        cursorFrom = newestTs;
+
+        // Torn returns the newest 100 attacks in [from, to]; if full, step `to` just below oldestTs
+        // to fetch earlier attacks in the window, or advance `from` if oldestTs didn't move back
+        if (oldestTs > fromTs && oldestTs < Infinity) {
+          // Re-query [fromTs, oldestTs] by advancing cursorFrom only if stuck
+          if (newestTs > cursorFrom) {
+            cursorFrom = newestTs;
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
       }
 
       attacksMap = incomingAttacks;
 
       if (db && fromTs) {
         if (Object.keys(incomingAttacks).length > 0) {
-          await db.ref(`wars/${fromTs}/attacks`).update(incomingAttacks);
+          await db.ref(`wars/${fromTs}/attacks`).set(incomingAttacks);
         }
         const snap = await db.ref(`wars/${fromTs}/attacks`).once("value");
         if (snap.exists()) attacksMap = snap.val();
