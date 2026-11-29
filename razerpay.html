@@ -733,19 +733,20 @@
         );
       }
 
-      // Torn's faction attacks endpoint returns the newest 100 attacks in [from, to]
-      // ordered descending from `to`, so paginate backward using `cursorTo` down to `fromTs`.
-      let cursorTo = toTs;
+      // Page forward from `cursorFrom` up to `toTs`, keeping `cursorFrom = newestTs`
+      // so attacks sharing `newestTs` are never skipped, and only stopping when no
+      // new attacks appear in a batch.
+      let cursorFrom = fromTs;
       let pagesFetched = 0;
       const maxPages = 200;
       const incomingAttacks = {};
 
       for (let page = 0; page < maxPages; page++) {
-        if (cursorTo < fromTs) break;
+        if (cursorFrom > toTs) break;
         setStatus(`Fetching attacks for ${formatTctDate(fromTs)} (page ${page + 1}, ${Object.keys(incomingAttacks).length} loaded)...`);
 
         const atkRes = await fetch(
-          `https://api.torn.com/faction/?selections=attacks&from=${fromTs}&to=${cursorTo}&key=${encodeURIComponent(key)}`
+          `https://api.torn.com/faction/?selections=attacks&from=${cursorFrom}&to=${toTs}&key=${encodeURIComponent(key)}`
         );
         const atkData = await atkRes.json();
         if (atkData.error) {
@@ -759,25 +760,25 @@
         if (entries.length === 0) break;
 
         let newInBatch = 0;
-        let oldestTs = Infinity;
+        let newestTs = 0;
         for (const [atkId, a] of entries) {
           if (!incomingAttacks[atkId]) newInBatch += 1;
           incomingAttacks[atkId] = a;
           const t = Number(a.timestamp_ended || a.timestamp_started || 0);
-          if (t < oldestTs) oldestTs = t;
+          if (t > newestTs) newestTs = t;
         }
 
-        if (entries.length < 100 || newInBatch === 0 || oldestTs <= fromTs) {
+        if (newInBatch === 0 || newestTs < cursorFrom) {
           break;
         }
-        cursorTo = oldestTs;
+        cursorFrom = newestTs;
       }
 
-      attacksMap = incomingAttacks;
+      attacksMap = { ...attacksMap, ...incomingAttacks };
 
       if (db && fromTs) {
         if (Object.keys(incomingAttacks).length > 0) {
-          await db.ref(`wars/${fromTs}/attacks`).set(incomingAttacks);
+          await db.ref(`wars/${fromTs}/attacks`).update(incomingAttacks);
         }
         const snap = await db.ref(`wars/${fromTs}/attacks`).once("value");
         if (snap.exists()) attacksMap = snap.val();
