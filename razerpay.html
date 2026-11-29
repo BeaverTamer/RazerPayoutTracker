@@ -458,7 +458,7 @@
     { key: "totalPay", label: "Total Pay", title: "Total Payout (Salary + Earned)", defaultDir: "desc", type: "num" }
   ];
 
-  const WIN_RESULTS = new Set(["Attacked", "Mugged", "Hospitalized"]);
+  const NON_WIN_RESULTS = new Set(["Lost", "Stalemate", "Escape", "Timeout"]);
   const CHAIN_BONUS_MILESTONES = new Set([
     10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000
   ]);
@@ -732,8 +732,6 @@
         );
       }
 
-      // Advance `cursorFrom` to `newestTs` (without `+ 1`) so attacks sharing
-      // the boundary timestamp are never skipped; stop when no new IDs arrive.
       let cursorFrom = fromTs;
       let pagesFetched = 0;
       const maxPages = 50;
@@ -790,7 +788,7 @@
       const warWinsCount = allAtks.filter(
         a => Number(a.attacker_faction) === detectedFactionId &&
              Number(a.defender_faction) === enemyId &&
-             WIN_RESULTS.has(a.result)
+             !NON_WIN_RESULTS.has(a.result)
       ).length;
 
       recalculate();
@@ -819,10 +817,13 @@
       .filter(a => {
         if (!a) return false;
         const matchesFaction = myFactionId ? Number(a.attacker_faction) === myFactionId : true;
-        const endTime = Number(a.timestamp_ended || a.timestamp_started || 0);
-        return matchesFaction && WIN_RESULTS.has(a.result) && endTime >= startTs && endTime <= endTs;
+        const startTime = Number(a.timestamp_started || 0);
+        const endTime = Number(a.timestamp_ended || startTime || 0);
+        const ts = endTime || startTime;
+        const inWindow = ts >= startTs && ts <= (endTs + 60);
+        return matchesFaction && !NON_WIN_RESULTS.has(a.result) && inWindow;
       })
-      .sort((a, b) => Number(a.timestamp_ended || 0) - Number(b.timestamp_ended || 0));
+      .sort((a, b) => Number(a.timestamp_ended || a.timestamp_started || 0) - Number(b.timestamp_ended || b.timestamp_started || 0));
 
     const runs = [];
     let currentRun = [];
