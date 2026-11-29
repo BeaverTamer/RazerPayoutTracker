@@ -19,7 +19,7 @@
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; padding: 10px; background: var(--bg); color: var(--text); }
-    .container { max-width: 1520px; margin: 0 auto; }
+    .container { max-width: 1560px; margin: 0 auto; }
     h1 { margin: 0 0 12px; font-size: 1.3rem; }
     .card {
       background: var(--card);
@@ -305,6 +305,13 @@
         <input type="number" id="outsideHitRespect" name="outsideHitRespect" value="2.5" step="0.1" oninput="recalculate()" />
       </div>
       <div>
+        <label for="normalizeChainBonus">Normalize Chain Bonus Hits (10/hit)</label>
+        <select id="normalizeChainBonus" name="normalizeChainBonus" onchange="recalculate()">
+          <option value="yes">Yes (Cap Bonus Hits at 10 Respect)</option>
+          <option value="no">No (Use Raw Bonus Respect)</option>
+        </select>
+      </div>
+      <div>
         <label for="salariedEarnHits">Salaried Also Earn Hit/Respect Pay?</label>
         <select id="salariedEarnHits" name="salariedEarnHits" onchange="recalculate()">
           <option value="yes">Yes (Salary + Hits)</option>
@@ -326,7 +333,7 @@
       <div class="stat-box"><span id="hitPoolLabel">Total Hit/Respect Paid ($)</span><strong id="hitPoolAmt">$0</strong></div>
       <div class="stat-box"><span id="salariedPoolLabel">Remaining for Salary ($)</span><strong id="salariedPoolAmt">$0</strong></div>
       <div class="stat-box"><span id="factionCutLabel">Unallocated / Faction ($)</span><strong id="factionCutAmt">$0</strong></div>
-      <div class="stat-box"><span>Weighted Respect</span><strong id="totalRespect">0.00</strong></div>
+      <div class="stat-box"><span>Normalized Respect</span><strong id="totalRespect">0.00</strong></div>
       <div class="stat-box"><span>Counted Hits</span><strong id="totalQualifyingHits">0</strong></div>
     </div>
   </div>
@@ -441,10 +448,10 @@
     { key: "payLimited", label: "$ Lim", title: "Apply Max Payout Limit to Member", defaultDir: "desc", type: "bool" },
     { key: "name", label: "Member", title: "Member", defaultDir: "asc", type: "string" },
     { key: "warHits", label: "Hits", title: "War Hits", defaultDir: "desc", type: "num" },
-    { key: "warRespect", label: "Respect", title: "War Respect", defaultDir: "desc", type: "num" },
+    { key: "warRespect", label: "Respect", title: "Raw Respect Earned on War Hits", defaultDir: "desc", type: "num" },
+    { key: "weightedRespect", label: "Norm. Respect", title: "Normalized Respect (Used for Payout Weighting)", defaultDir: "desc", type: "num" },
     { key: "chainOutsideHits", label: "Outside Chain", title: "Outside Chain Hits (10+)", defaultDir: "desc", type: "num" },
     { key: "ignoredOutsideHits", label: "Outside Non-Chain", title: "Outside Non-Chain Hits (<10)", defaultDir: "desc", type: "num" },
-    { key: "weightedRespect", label: "Weighted Respect", title: "Counted Weighted Respect", defaultDir: "desc", type: "num" },
     { key: "salaryPay", label: "Salary Pay", title: "Salary Pay", defaultDir: "desc", type: "num" },
     { key: "respectPay", label: "Respect Pay", title: "Respect Pay", defaultDir: "desc", type: "num" },
     { key: "hitPay", label: "Hit Pay", title: "Hit Pay", defaultDir: "desc", type: "num" },
@@ -452,6 +459,9 @@
   ];
 
   const WIN_RESULTS = new Set(["Attacked", "Mugged", "Hospitalized"]);
+  const CHAIN_BONUS_MILESTONES = new Set([
+    10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000
+  ]);
 
   function onPayoutModeChange() {
     const mode = document.getElementById("payoutMode").value;
@@ -586,6 +596,7 @@
       if (cfg.factionCutPct !== undefined) document.getElementById("factionCutPct").value = cfg.factionCutPct;
       if (cfg.salariedPct !== undefined) document.getElementById("salariedPct").value = cfg.salariedPct;
       if (cfg.outsideHitRespect !== undefined) document.getElementById("outsideHitRespect").value = cfg.outsideHitRespect;
+      if (cfg.normalizeChainBonus !== undefined) document.getElementById("normalizeChainBonus").value = cfg.normalizeChainBonus;
       if (cfg.salariedEarnHits !== undefined) document.getElementById("salariedEarnHits").value = cfg.salariedEarnHits;
       document.getElementById("hitLimit").value = cfg.hitLimit !== undefined ? cfg.hitLimit : 0;
       document.getElementById("payoutLimit").value = cfg.payoutLimit !== undefined ? cfg.payoutLimit : 0;
@@ -790,7 +801,13 @@
     }
   }
 
-  function classifyHits() {
+  function isChainBonusHit(atk) {
+    const chainNum = Number(atk.chain ?? atk.chain_count ?? 0);
+    const modBonus = Number(atk.modifiers?.chain_bonus ?? atk.chain_bonus ?? atk.bonus ?? 0);
+    return modBonus > 1 || CHAIN_BONUS_MILESTONES.has(chainNum);
+  }
+
+  function classifyHits(normalizeBonus = true) {
     const startTs = Number(document.getElementById("warStart").value) || 0;
     const endTs = Number(document.getElementById("warEnd").value) || Infinity;
     const myFactionId = Number(document.getElementById("myFactionId").value) || 0;
@@ -847,10 +864,11 @@
 
         const isWarTarget = enemyId && Number(atk.defender_faction) === enemyId;
         if (isWarTarget) {
-          const resp = Number(atk.respect ?? atk.respect_gain ?? 0);
+          const rawResp = Number(atk.respect ?? atk.respect_gain ?? 0);
+          const normResp = (normalizeBonus && isChainBonusHit(atk)) ? Math.min(rawResp, 10) : rawResp;
           stats[uid].warHits += 1;
-          stats[uid].warRespect += resp;
-          stats[uid].qualifyingSequence.push({ type: "war", respect: resp });
+          stats[uid].warRespect += rawResp;
+          stats[uid].qualifyingSequence.push({ type: "war", respect: normResp });
         } else if (isChain) {
           stats[uid].chainOutsideHits += 1;
           stats[uid].qualifyingSequence.push({ type: "outsideChain", respect: 0 });
@@ -946,13 +964,14 @@
     const factionCutPct = Math.max(0, Number(document.getElementById("factionCutPct").value) || 0);
     const salariedPct = Math.max(0, Number(document.getElementById("salariedPct").value) || 0);
     const outsideHitRespect = Math.max(0, Number(document.getElementById("outsideHitRespect").value) || 0);
+    const normalizeBonus = document.getElementById("normalizeChainBonus").value === "yes";
     const salariedEarnHits = document.getElementById("salariedEarnHits").value === "yes";
     const hitLimit = Math.max(0, Math.floor(Number(document.getElementById("hitLimit").value) || 0));
     const payoutLimit = Math.max(0, Number(document.getElementById("payoutLimit").value) || 0);
 
     const netAfterTax = Math.floor(sellAmount * (1 - sellTaxPct / 100));
     const salariedMembers = Object.values(membersMap).filter(m => m.salaried && !m.excluded);
-    const hitStats = classifyHits();
+    const hitStats = classifyHits(normalizeBonus);
 
     const rows = Object.values(membersMap).map(m => {
       const s = hitStats[m.id] || {
@@ -964,7 +983,11 @@
       };
 
       const rawHitsMade = s.warHits + s.chainOutsideHits;
-      const rawWeightedRespect = s.warRespect + (s.chainOutsideHits * outsideHitRespect);
+      let rawNormWarRespect = 0;
+      for (const item of s.qualifyingSequence) {
+        if (item.type === "war") rawNormWarRespect += item.respect;
+      }
+      const rawWeightedRespect = rawNormWarRespect + (s.chainOutsideHits * outsideHitRespect);
 
       const hasHitCap = m.hitLimited && hitLimit > 0 && rawHitsMade > hitLimit;
       const hitLimitedSeq = hasHitCap ? s.qualifyingSequence.slice(0, hitLimit) : s.qualifyingSequence;
@@ -1035,7 +1058,6 @@
           };
         }
 
-        // Money cap evaluated first on uncapped hits/respect regardless of hit cap
         const uncappedHitPay = Math.floor(r.rawHitsMade * payPerHit);
         const uncappedRespectPay = Math.floor(r.rawWeightedRespect * payPerRespect);
         const uncappedCombined = uncappedHitPay + uncappedRespectPay;
@@ -1215,9 +1237,9 @@
         <td>${escapeHtml(r.name)} [${escapeHtml(r.id)}]</td>
         <td>${r.warHits}${r.isHitCapped ? `<span class="cap-badge" title="Counted ${r.countedHitsMade} of ${r.rawHitsMade} qualifying hits">(${r.countedHitsMade})</span>` : ""}</td>
         <td>${r.warRespect.toFixed(2)}</td>
+        <td><strong>${r.weightedRespect.toFixed(2)}</strong></td>
         <td>${r.chainOutsideHits}</td>
         <td style="color: var(--muted)">${r.ignoredOutsideHits}</td>
-        <td><strong>${r.weightedRespect.toFixed(2)}</strong></td>
         <td>${formatMoney(r.salaryPay)}</td>
         <td style="color: var(--green);">${formatMoney(r.respectPay)}${r.isRespectPayCapped ? `<span class="cap-badge" title="Capped at Max Payout Limit">MAX</span>` : ""}</td>
         <td style="color: var(--amber);">${formatMoney(r.hitPay)}${r.isHitPayCapped ? `<span class="cap-badge" title="Capped at Max Payout Limit">MAX</span>` : ""}</td>
@@ -1257,6 +1279,7 @@
           factionCutPct: Number(document.getElementById("factionCutPct").value) || 0,
           salariedPct: Number(document.getElementById("salariedPct").value) || 0,
           outsideHitRespect: Number(document.getElementById("outsideHitRespect").value) || 0,
+          normalizeChainBonus: document.getElementById("normalizeChainBonus").value,
           salariedEarnHits: document.getElementById("salariedEarnHits").value,
           hitLimit: Math.max(0, Math.floor(Number(document.getElementById("hitLimit").value) || 0)),
           payoutLimit: Math.max(0, Number(document.getElementById("payoutLimit").value) || 0),
