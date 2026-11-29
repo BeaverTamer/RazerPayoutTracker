@@ -232,7 +232,7 @@
     </div>
 
     <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
-      <button type="button" style="width:auto;" onclick="syncTornData()">Sync War &amp; Attacks from Torn</button>
+      <button type="button" style="width:auto;" onclick="syncTornData(true)">Sync War &amp; Attacks from Torn</button>
       <button type="button" class="secondary" style="width:auto;" onclick="refreshSavedWarsList()">Refresh Saved Wars</button>
     </div>
 
@@ -713,6 +713,7 @@
 
       if (keepSelectedWar && prevWarId && rankedWarsCache[prevWarId]) {
         warSelect.value = prevWarId;
+        applyRankedWarSelection(prevWarId, detectedFactionId);
       } else if (sortedEntries.length > 0) {
         const startedWar = sortedEntries.find(([, entry]) => Number((entry.war || entry).start || 0) <= nowSec);
         const chosenId = (startedWar || sortedEntries[0])[0];
@@ -734,7 +735,7 @@
 
       let cursorFrom = fromTs;
       let pagesFetched = 0;
-      const maxPages = 30;
+      const maxPages = 150;
       const incomingAttacks = {};
 
       for (let page = 0; page < maxPages; page++) {
@@ -764,10 +765,10 @@
           if (t > newestTs) newestTs = t;
         }
 
-        if (entries.length < 100 || newInBatch === 0 || newestTs <= cursorFrom || newestTs >= toTs) {
+        if (entries.length < 100 || newInBatch === 0 || newestTs <= cursorFrom) {
           break;
         }
-        cursorFrom = newestTs + 1;
+        cursorFrom = newestTs;
       }
 
       attacksMap = incomingAttacks;
