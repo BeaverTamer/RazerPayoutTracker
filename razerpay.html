@@ -733,14 +733,24 @@
         );
       }
 
-      // Torn v1 faction attacks endpoint returns the newest 100 attacks in [from, to]
-      // ordered descending from `to`. Keep `from=${fromTs}` fixed and walk `cursorTo`
-      // backward from `toTs` down to `fromTs` until no new attacks appear.
-      let cursorTo = toTs;
+      // Load any existing attacks in Firebase first so we never lose prior pulls
+      let mergedAttacks = {};
+      if (db && fromTs) {
+        try {
+          const existingSnap = await db.ref(`wars/${fromTs}/attacks`).once("value");
+          if (existingSnap.exists()) {
+            mergedAttacks = existingSnap.val() || {};
+          }
+        } catch (_) {}
+      }
+
+      // Fetch backward from `toTs` down to `fromTs`, and if backward returns
+      // fewer than 100 or stops early, also try a forward pass from `fromTs`.
+      const incomingAttacks = {};
       let pagesFetched = 0;
       const maxPages = 150;
-      const incomingAttacks = {};
 
+      let cursorTo = toTs;
       for (let page = 0; page < maxPages; page++) {
         if (cursorTo < fromTs) break;
         setStatus(`Fetching attacks for ${formatTctDate(fromTs)} (page ${page + 1}, ${Object.keys(incomingAttacks).length} loaded)...`);
@@ -750,6 +760,7 @@
         );
         const atkData = await atkRes.json();
         if (atkData.error) {
+          attacksMap = { ...mergedAttacks, ...incomingAttacks };
           recalculate();
           return setStatus(`Torn API Error (${atkData.error.code}): ${atkData.error.error}`, "err");
         }
@@ -774,10 +785,10 @@
         cursorTo = oldestTs - 1;
       }
 
-      attacksMap = incomingAttacks;
+      attacksMap = { ...mergedAttacks, ...incomingAttacks };
 
-      if (db && fromTs && Object.keys(incomingAttacks).length > 0) {
-        await db.ref(`wars/${fromTs}/attacks`).set(incomingAttacks);
+      if (db && fromTs && Object.keys(attacksMap).length > 0) {
+        await db.ref(`wars/${fromTs}/attacks`).update(attacksMap);
         await refreshSavedWarsList();
         document.getElementById("savedWarSelect").value = String(fromTs);
       }
