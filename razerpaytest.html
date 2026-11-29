@@ -30,23 +30,25 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-      gap: 10px;
-      align-items: stretch;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px 14px;
+      align-items: start;
     }
     .grid > div {
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
       min-width: 0;
+      min-height: 62px;
     }
     .hidden { display: none !important; }
     label {
       display: block;
-      font-size: 0.76rem;
-      line-height: 1.25;
+      font-size: 0.74rem;
+      line-height: 1.3;
       color: var(--muted);
-      margin-bottom: 5px;
+      margin-bottom: 4px;
+      min-height: 2.6em;
     }
     input, select, button {
       width: 100%;
@@ -57,7 +59,14 @@
       background: #0d1117;
       color: var(--text);
       font-size: 0.88rem;
-      margin-top: auto;
+    }
+    .suggest-line {
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 3px;
+      min-height: 1.2em;
+      cursor: pointer;
+      line-height: 1.3;
     }
     button {
       background: var(--accent);
@@ -82,8 +91,8 @@
     summary:hover { color: var(--text); }
     .summary-bar {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
       margin-top: 12px;
       padding-top: 12px;
       border-top: 1px solid var(--border);
@@ -91,12 +100,13 @@
     }
     .stat-box {
       background: #111620;
-      padding: 9px 10px;
+      padding: 10px 12px;
       border-radius: 8px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       min-width: 0;
+      min-height: 58px;
     }
     .stat-box span { display: block; font-size: 0.72rem; line-height: 1.25; color: var(--muted); margin-bottom: 4px; }
     .stat-box strong { font-size: 0.98rem; color: var(--green); font-variant-numeric: tabular-nums; }
@@ -195,7 +205,14 @@
       .card { padding: 10px; }
       .grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
+        gap: 12px 10px;
+      }
+      .grid > div {
+        min-height: 70px;
+      }
+      label {
+        font-size: 0.72rem;
+        min-height: 2.8em;
       }
       .summary-bar {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -301,24 +318,24 @@
         <label for="sellTaxPct">Sell Tax (%)</label>
         <input type="number" id="sellTaxPct" name="sellTaxPct" value="5" step="0.1" oninput="recalculate()" />
       </div>
+      <div>
+        <label for="factionCutPct">Faction Cut (%)</label>
+        <input type="number" id="factionCutPct" name="factionCutPct" value="10" step="0.1" oninput="recalculate()" />
+      </div>
 
       <!-- Fixed Rate Mode Fields -->
       <div id="fixedHitRateWrap">
         <label for="payPerHit">Pay Per Hit ($)</label>
         <input type="number" id="payPerHit" name="payPerHit" value="2500000" min="0" step="100000" oninput="recalculate()" />
-        <div id="suggestHit" style="font-size:0.72rem; color:var(--muted); margin-top:3px; cursor:pointer;" onclick="applySuggestedHit()" title="Click to use suggested rate"></div>
+        <div id="suggestHit" class="suggest-line" onclick="applySuggestedHit()" title="Click to use suggested rate"></div>
       </div>
       <div id="fixedRespectRateWrap">
         <label for="payPerRespect">Pay Per Respect ($)</label>
         <input type="number" id="payPerRespect" name="payPerRespect" value="0" min="0" step="50000" oninput="recalculate()" />
-        <div id="suggestRespect" style="font-size:0.72rem; color:var(--muted); margin-top:3px; cursor:pointer;" onclick="applySuggestedRespect()" title="Click to use suggested rate"></div>
+        <div id="suggestRespect" class="suggest-line" onclick="applySuggestedRespect()" title="Click to use suggested rate"></div>
       </div>
 
       <!-- Pool Split Mode Fields -->
-      <div id="poolFactionCutWrap" class="hidden">
-        <label for="factionCutPct">Faction Cut (%)</label>
-        <input type="number" id="factionCutPct" name="factionCutPct" value="10" step="0.1" oninput="recalculate()" />
-      </div>
       <div id="poolSalariedPctWrap" class="hidden">
         <label for="salariedPct">Salaried Pool (%)</label>
         <input type="number" id="salariedPct" name="salariedPct" value="15" step="0.1" oninput="recalculate()" />
@@ -515,7 +532,6 @@
 
     document.getElementById("fixedHitRateWrap").classList.toggle("hidden", !isFixed);
     document.getElementById("fixedRespectRateWrap").classList.toggle("hidden", !isFixed);
-    document.getElementById("poolFactionCutWrap").classList.toggle("hidden", isFixed);
     document.getElementById("poolSalariedPctWrap").classList.toggle("hidden", isFixed);
 
     document.getElementById("hitPoolLabel").textContent = isFixed
@@ -1180,6 +1196,8 @@
       recalculate();
     }
   }
+
+  function recalculate() {
     const payoutMode = document.getElementById("payoutMode").value;
     const sellAmount = Math.max(0, Number(document.getElementById("sellAmount").value) || 0);
     const sellTaxPct = Math.max(0, Number(document.getElementById("sellTaxPct").value) || 0);
