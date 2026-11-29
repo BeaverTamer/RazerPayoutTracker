@@ -312,7 +312,7 @@
       </div>
       <div>
         <label for="sellAmount">Cache Gross Sell Amount ($)</label>
-        <input type="number" id="sellAmount" name="sellAmount" value="500000000" oninput="recalculate()" />
+        <input type="text" id="sellAmount" name="sellAmount" value="0" inputmode="numeric" oninput="formatCashInput(this); recalculate()" />
       </div>
       <div>
         <label for="sellTaxPct">Sell Tax (%)</label>
@@ -326,12 +326,12 @@
       <!-- Fixed Rate Mode Fields -->
       <div id="fixedHitRateWrap">
         <label for="payPerHit">Pay Per Hit ($)</label>
-        <input type="number" id="payPerHit" name="payPerHit" value="2500000" min="0" step="100000" oninput="recalculate()" />
+        <input type="text" id="payPerHit" name="payPerHit" value="0" inputmode="numeric" oninput="formatCashInput(this); recalculate()" />
         <div id="suggestHit" class="suggest-line" onclick="applySuggestedHit()" title="Click to use suggested rate"></div>
       </div>
       <div id="fixedRespectRateWrap">
         <label for="payPerRespect">Pay Per Respect ($)</label>
-        <input type="number" id="payPerRespect" name="payPerRespect" value="0" min="0" step="50000" oninput="recalculate()" />
+        <input type="text" id="payPerRespect" name="payPerRespect" value="0" inputmode="numeric" oninput="formatCashInput(this); recalculate()" />
         <div id="suggestRespect" class="suggest-line" onclick="applySuggestedRespect()" title="Click to use suggested rate"></div>
       </div>
 
@@ -651,10 +651,10 @@
       if (cfg.warEnd !== undefined) document.getElementById("warEnd").value = cfg.warEnd;
       if (cfg.myFactionId !== undefined) document.getElementById("myFactionId").value = cfg.myFactionId;
       if (cfg.enemyFactionId !== undefined) document.getElementById("enemyFactionId").value = cfg.enemyFactionId;
-      if (cfg.sellAmount !== undefined) document.getElementById("sellAmount").value = cfg.sellAmount;
+      if (cfg.sellAmount !== undefined) document.getElementById("sellAmount").value = Number(cfg.sellAmount || 0).toLocaleString("en-US");
       if (cfg.sellTaxPct !== undefined) document.getElementById("sellTaxPct").value = cfg.sellTaxPct;
-      if (cfg.payPerHit !== undefined) document.getElementById("payPerHit").value = cfg.payPerHit;
-      if (cfg.payPerRespect !== undefined) document.getElementById("payPerRespect").value = cfg.payPerRespect;
+      if (cfg.payPerHit !== undefined) document.getElementById("payPerHit").value = Number(cfg.payPerHit || 0).toLocaleString("en-US");
+      if (cfg.payPerRespect !== undefined) document.getElementById("payPerRespect").value = Number(cfg.payPerRespect || 0).toLocaleString("en-US");
       if (cfg.factionCutPct !== undefined) document.getElementById("factionCutPct").value = cfg.factionCutPct;
       if (cfg.salariedPct !== undefined) document.getElementById("salariedPct").value = cfg.salariedPct;
       if (cfg.outsideHitRespect !== undefined) document.getElementById("outsideHitRespect").value = cfg.outsideHitRespect;
@@ -1183,7 +1183,7 @@
     const el = document.getElementById("suggestHit");
     const rate = Number(el?.dataset.rate) || 0;
     if (rate > 0) {
-      document.getElementById("payPerHit").value = rate;
+      document.getElementById("payPerHit").value = Number(rate).toLocaleString("en-US");
       recalculate();
     }
   }
@@ -1192,17 +1192,17 @@
     const el = document.getElementById("suggestRespect");
     const rate = Number(el?.dataset.rate) || 0;
     if (rate > 0) {
-      document.getElementById("payPerRespect").value = rate;
+      document.getElementById("payPerRespect").value = Number(rate).toLocaleString("en-US");
       recalculate();
     }
   }
 
   function recalculate() {
     const payoutMode = document.getElementById("payoutMode").value;
-    const sellAmount = Math.max(0, Number(document.getElementById("sellAmount").value) || 0);
+    const sellAmount = parseCash(document.getElementById("sellAmount").value);
     const sellTaxPct = Math.max(0, Number(document.getElementById("sellTaxPct").value) || 0);
-    const payPerHit = Math.max(0, Number(document.getElementById("payPerHit").value) || 0);
-    const payPerRespect = Math.max(0, Number(document.getElementById("payPerRespect").value) || 0);
+    const payPerHit = parseCash(document.getElementById("payPerHit").value);
+    const payPerRespect = parseCash(document.getElementById("payPerRespect").value);
     const factionCutPct = Math.max(0, Number(document.getElementById("factionCutPct").value) || 0);
     const salariedPct = Math.max(0, Number(document.getElementById("salariedPct").value) || 0);
     const outsideHitRespect = Math.max(0, Number(document.getElementById("outsideHitRespect").value) || 0);
@@ -1560,10 +1560,10 @@
           myFactionId: Number(document.getElementById("myFactionId").value) || 0,
           enemyFactionId: Number(document.getElementById("enemyFactionId").value) || 0,
           enemyName: vsMatch ? vsMatch[1] : "",
-          sellAmount: Number(document.getElementById("sellAmount").value) || 0,
+          sellAmount: parseCash(document.getElementById("sellAmount").value),
           sellTaxPct: Number(document.getElementById("sellTaxPct").value) || 0,
-          payPerHit: Number(document.getElementById("payPerHit").value) || 0,
-          payPerRespect: Number(document.getElementById("payPerRespect").value) || 0,
+          payPerHit: parseCash(document.getElementById("payPerHit").value),
+          payPerRespect: parseCash(document.getElementById("payPerRespect").value),
           factionCutPct: Number(document.getElementById("factionCutPct").value) || 0,
           salariedPct: Number(document.getElementById("salariedPct").value) || 0,
           outsideHitRespect: Number(document.getElementById("outsideHitRespect").value) || 0,
@@ -1593,6 +1593,26 @@
     if (lines.length === 0) return setStatus("No payouts above $0 to copy.", "err");
     navigator.clipboard.writeText(lines.join("\n"));
     setStatus(`Copied ${lines.length} member payouts to clipboard.`, "ok");
+  }
+
+  function parseCash(val) {
+    if (val === undefined || val === null) return 0;
+    const cleaned = String(val).replace(/[^0-9.-]/g, "");
+    return Math.max(0, Number(cleaned) || 0);
+  }
+
+  function formatCashInput(el) {
+    if (!el) return;
+    const start = el.selectionStart;
+    const raw = el.value.replace(/[^0-9]/g, "");
+    if (raw === "") {
+      el.value = "";
+      return;
+    }
+    const num = Number(raw);
+    el.value = num.toLocaleString("en-US");
+    // Keep cursor near the end so typing feels natural
+    try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) {}
   }
 
   function formatMoney(n) {
