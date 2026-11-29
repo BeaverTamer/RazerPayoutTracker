@@ -436,6 +436,7 @@
 
   let membersMap = {};
   let attacksMap = {};
+  let warReportMembers = {};
   let rankedWarsCache = {};
   let latestRows = [];
   let sortKey = "totalPay";
@@ -617,6 +618,7 @@
       }
 
       attacksMap = warData.attacks || {};
+      warReportMembers = warData.warReportMembers || {};
       onPayoutModeChange();
       setStatus(`Loaded saved war (${formatTctDate(Number(warKey))}, ${Object.keys(attacksMap).length} attacks).`, "ok");
     } catch (err) {
@@ -711,13 +713,16 @@
         warSelect.appendChild(opt);
       }
 
+      let activeWarId = "";
       if (keepSelectedWar && prevWarId && rankedWarsCache[prevWarId]) {
         warSelect.value = prevWarId;
+        activeWarId = prevWarId;
         applyRankedWarSelection(prevWarId, detectedFactionId);
       } else if (sortedEntries.length > 0) {
         const startedWar = sortedEntries.find(([, entry]) => Number((entry.war || entry).start || 0) <= nowSec);
         const chosenId = (startedWar || sortedEntries[0])[0];
         warSelect.value = chosenId;
+        activeWarId = chosenId;
         applyRankedWarSelection(chosenId, detectedFactionId);
       }
 
@@ -726,6 +731,7 @@
 
       if (fromTs > nowSec) {
         attacksMap = {};
+        warReportMembers = {};
         recalculate();
         return setStatus(
           `Synced ${Object.keys(membersMap).length} members. Selected war hasn't started yet (${formatTctDate(fromTs)})—pick a completed war in the dropdown to load hits.`,
@@ -733,20 +739,50 @@
         );
       }
 
-      // Page forward from `cursorFrom` up to `toTs`, keeping `cursorFrom = newestTs`
-      // so attacks sharing `newestTs` are never skipped, and only stopping when no
-      // new attacks appear in a batch.
-      let cursorFrom = fromTs;
+      // Fetch official Ranked War Report if available (exact match to Torn's war screen)
+      warReportMembers = {};
+      if (activeWarId) {
+        try {
+          const repRes = await fetch(
+            `https://api.torn.com/torn/${encodeURIComponent(activeWarId)}?selections=rankedwarreport&key=${encodeURIComponent(key)}`
+          );
+          const repData = await repRes.json();
+          const rep = repData.rankedwarreport || repData;
+          const myFacReport = rep?.factions?.[String(detectedFactionId)]?.members || {};
+          for (const [uid, mInfo] of Object.entries(myFacReport)) {
+            warReportMembers[String(uid)] = {
+              attacks: Number(mInfo.attacks || 0),
+              score: Number(mInfo.score || 0),
+              name: mInfo.name || ""
+            };
+            if (!membersMap[String(uid)]) {
+              membersMap[String(uid)] = {
+                id: String(uid),
+                name: mInfo.name || `ID ${uid}`,
+                salaried: false,
+                excluded: false,
+                hitLimited: false,
+                payLimited: false
+              };
+            }
+          }
+        } catch (_) {}
+      }
+
+      // Torn's faction attacks API returns up to 100 attacks descending from `to`.
+      // Walk `cursorTo` backward from `toTs` down to `fromTs` using `oldestTs - 1`
+      // so every batch moves cleanly backward through the entire war.
+      let cursorTo = toTs;
       let pagesFetched = 0;
       const maxPages = 200;
       const incomingAttacks = {};
 
       for (let page = 0; page < maxPages; page++) {
-        if (cursorFrom > toTs) break;
+        if (cursorTo < fromTs) break;
         setStatus(`Fetching attacks for ${formatTctDate(fromTs)} (page ${page + 1}, ${Object.keys(incomingAttacks).length} loaded)...`);
 
         const atkRes = await fetch(
-          `https://api.torn.com/faction/?selections=attacks&from=${cursorFrom}&to=${toTs}&key=${encodeURIComponent(key)}`
+          `https://api.torn.com/faction/?selections=attacks&from=${fromTs}&to=${cursorTo}&key=${encodeURIComponent(key)}`
         );
         const atkData = await atkRes.json();
         if (atkData.error) {
@@ -759,29 +795,33 @@
         pagesFetched += 1;
         if (entries.length === 0) break;
 
-        let newInBatch = 0;
-        let newestTs = 0;
+        let oldestTs = Infinity;
         for (const [atkId, a] of entries) {
-          if (!incomingAttacks[atkId]) newInBatch += 1;
           incomingAttacks[atkId] = a;
           const t = Number(a.timestamp_ended || a.timestamp_started || 0);
-          if (t > newestTs) newestTs = t;
+          if (t > 0 && t < oldestTs) oldestTs = t;
         }
 
-        if (newInBatch === 0 || newestTs < cursorFrom) {
+        if (oldestTs === Infinity || oldestTs <= fromTs) {
           break;
         }
-        cursorFrom = newestTs;
+        // Step cursorTo back; if a single second had >= 100 hits, step by 1 sec so we don't loop infinitely
+        cursorTo = oldestTs - 1;
       }
 
-      attacksMap = { ...attacksMap, ...incomingAttacks };
+      attacksMap = incomingAttacks;
 
       if (db && fromTs) {
+        const updatePayload = {};
         if (Object.keys(incomingAttacks).length > 0) {
-          await db.ref(`wars/${fromTs}/attacks`).update(incomingAttacks);
+          updatePayload.attacks = incomingAttacks;
         }
-        const snap = await db.ref(`wars/${fromTs}/attacks`).once("value");
-        if (snap.exists()) attacksMap = snap.val();
+        if (Object.keys(warReportMembers).length > 0) {
+          updatePayload.warReportMembers = warReportMembers;
+        }
+        if (Object.keys(updatePayload).length > 0) {
+          await db.ref(`wars/${fromTs}`).update(updatePayload);
+        }
         await refreshSavedWarsList();
         document.getElementById("savedWarSelect").value = String(fromTs);
       }
@@ -791,7 +831,7 @@
       const enemyId = Number(document.getElementById("enemyFactionId").value) || 0;
       const warWinsCount = allAtks.filter(
         a => Number(a.attacker_faction) === detectedFactionId &&
-             Number(a.defender_faction) === enemyId &&
+             (Number(a.defender_faction) === enemyId || Number(a.ranked_war) === 1) &&
              WIN_RESULTS.has(a.result)
       ).length;
 
@@ -866,7 +906,7 @@
           stats[uid] = { warHits: 0, warRespect: 0, chainOutsideHits: 0, ignoredOutsideHits: 0, qualifyingSequence: [] };
         }
 
-        const isWarTarget = enemyId && Number(atk.defender_faction) === enemyId;
+        const isWarTarget = (enemyId && Number(atk.defender_faction) === enemyId) || Number(atk.ranked_war) === 1;
         if (isWarTarget) {
           const rawResp = Number(atk.respect ?? atk.respect_gain ?? 0);
           const normResp = (normalizeBonus && isChainBonusHit(atk)) ? Math.min(rawResp, 10) : rawResp;
@@ -878,6 +918,26 @@
           stats[uid].qualifyingSequence.push({ type: "outsideChain", respect: 0 });
         } else {
           stats[uid].ignoredOutsideHits += 1;
+        }
+      }
+    }
+
+    // If Torn's official Ranked War Report is loaded for this war, ensure warHits & warRespect
+    // match the official war report totals for every member.
+    for (const [uid, rep] of Object.entries(warReportMembers || {})) {
+      if (!stats[uid]) {
+        stats[uid] = { warHits: 0, warRespect: 0, chainOutsideHits: 0, ignoredOutsideHits: 0, qualifyingSequence: [] };
+      }
+      if (rep.attacks > 0) {
+        const diffHits = rep.attacks - stats[uid].warHits;
+        const diffScore = rep.score - stats[uid].warRespect;
+        stats[uid].warHits = rep.attacks;
+        stats[uid].warRespect = rep.score;
+        if (diffHits > 0) {
+          const perMissingResp = diffHits > 0 ? Math.max(0, diffScore) / diffHits : 0;
+          for (let i = 0; i < diffHits; i++) {
+            stats[uid].qualifyingSequence.push({ type: "war", respect: perMissingResp });
+          }
         }
       }
     }
