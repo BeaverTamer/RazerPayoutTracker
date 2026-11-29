@@ -733,20 +733,20 @@
         );
       }
 
-      // Torn v1 faction attacks endpoint returns up to 100 attacks in [from, to].
-      // Advance `cursorFrom` using `newestTs` while keeping `to=${toTs}` until no
-      // new attack IDs are returned.
-      let cursorFrom = fromTs;
+      // Torn v1 faction attacks endpoint returns the newest 100 attacks in [from, to]
+      // ordered descending from `to`. Keep `from=${fromTs}` fixed and walk `cursorTo`
+      // backward from `toTs` down to `fromTs` until no new attacks appear.
+      let cursorTo = toTs;
       let pagesFetched = 0;
-      const maxPages = 100;
+      const maxPages = 150;
       const incomingAttacks = {};
 
       for (let page = 0; page < maxPages; page++) {
-        if (cursorFrom > toTs) break;
+        if (cursorTo < fromTs) break;
         setStatus(`Fetching attacks for ${formatTctDate(fromTs)} (page ${page + 1}, ${Object.keys(incomingAttacks).length} loaded)...`);
 
         const atkRes = await fetch(
-          `https://api.torn.com/faction/?selections=attacks&from=${cursorFrom}&to=${toTs}&key=${encodeURIComponent(key)}`
+          `https://api.torn.com/faction/?selections=attacks&from=${fromTs}&to=${cursorTo}&key=${encodeURIComponent(key)}`
         );
         const atkData = await atkRes.json();
         if (atkData.error) {
@@ -760,24 +760,24 @@
         if (entries.length === 0) break;
 
         let newInBatch = 0;
-        let newestTs = 0;
+        let oldestTs = Infinity;
         for (const [atkId, a] of entries) {
           if (!incomingAttacks[atkId]) newInBatch += 1;
           incomingAttacks[atkId] = a;
           const t = Number(a.timestamp_ended || a.timestamp_started || 0);
-          if (t > newestTs) newestTs = t;
+          if (t > 0 && t < oldestTs) oldestTs = t;
         }
 
-        if (newInBatch === 0 || newestTs <= 0) {
+        if (newInBatch === 0 || oldestTs === Infinity || oldestTs <= fromTs) {
           break;
         }
-        cursorFrom = newestTs;
+        cursorTo = oldestTs - 1;
       }
 
-      attacksMap = { ...attacksMap, ...incomingAttacks };
+      attacksMap = incomingAttacks;
 
       if (db && fromTs && Object.keys(incomingAttacks).length > 0) {
-        await db.ref(`wars/${fromTs}/attacks`).update(incomingAttacks);
+        await db.ref(`wars/${fromTs}/attacks`).set(incomingAttacks);
         await refreshSavedWarsList();
         document.getElementById("savedWarSelect").value = String(fromTs);
       }
