@@ -733,18 +733,19 @@
         );
       }
 
-      // Walk forward and backward so high-volume war windows don't miss attacks
-      let cursorFrom = fromTs;
+      // Torn's faction attacks endpoint returns the newest 100 attacks in [from, to]
+      // ordered descending from `to`, so paginate backward using `cursorTo` down to `fromTs`.
+      let cursorTo = toTs;
       let pagesFetched = 0;
       const maxPages = 200;
       const incomingAttacks = {};
 
       for (let page = 0; page < maxPages; page++) {
-        if (cursorFrom > toTs) break;
+        if (cursorTo < fromTs) break;
         setStatus(`Fetching attacks for ${formatTctDate(fromTs)} (page ${page + 1}, ${Object.keys(incomingAttacks).length} loaded)...`);
 
         const atkRes = await fetch(
-          `https://api.torn.com/faction/?selections=attacks&from=${cursorFrom}&to=${toTs}&key=${encodeURIComponent(key)}`
+          `https://api.torn.com/faction/?selections=attacks&from=${fromTs}&to=${cursorTo}&key=${encodeURIComponent(key)}`
         );
         const atkData = await atkRes.json();
         if (atkData.error) {
@@ -758,32 +759,18 @@
         if (entries.length === 0) break;
 
         let newInBatch = 0;
-        let newestTs = 0;
         let oldestTs = Infinity;
         for (const [atkId, a] of entries) {
           if (!incomingAttacks[atkId]) newInBatch += 1;
           incomingAttacks[atkId] = a;
           const t = Number(a.timestamp_ended || a.timestamp_started || 0);
-          if (t > newestTs) newestTs = t;
           if (t < oldestTs) oldestTs = t;
         }
 
-        if (entries.length < 100 || newInBatch === 0) {
+        if (entries.length < 100 || newInBatch === 0 || oldestTs <= fromTs) {
           break;
         }
-
-        // Torn returns the newest 100 attacks in [from, to]; if full, step `to` just below oldestTs
-        // to fetch earlier attacks in the window, or advance `from` if oldestTs didn't move back
-        if (oldestTs > fromTs && oldestTs < Infinity) {
-          // Re-query [fromTs, oldestTs] by advancing cursorFrom only if stuck
-          if (newestTs > cursorFrom) {
-            cursorFrom = newestTs;
-          } else {
-            break;
-          }
-        } else {
-          break;
-        }
+        cursorTo = oldestTs;
       }
 
       attacksMap = incomingAttacks;
