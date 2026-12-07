@@ -312,7 +312,7 @@
       </div>
       <div>
         <label for="sellAmount">Cache Gross Sell Amount ($)</label>
-        <input type="number" id="sellAmount" name="sellAmount" value="500000000" oninput="recalculate()" />
+        <input type="text" id="sellAmount" name="sellAmount" value="0" inputmode="numeric" oninput="formatCashInput(this); recalculate()" />
       </div>
       <div>
         <label for="sellTaxPct">Sell Tax (%)</label>
@@ -326,12 +326,12 @@
       <!-- Fixed Rate Mode Fields -->
       <div id="fixedHitRateWrap">
         <label for="payPerHit">Pay Per Hit ($)</label>
-        <input type="number" id="payPerHit" name="payPerHit" value="2500000" min="0" step="100000" oninput="recalculate()" />
+        <input type="text" id="payPerHit" name="payPerHit" value="0" inputmode="numeric" oninput="formatCashInput(this); recalculate()" />
         <div id="suggestHit" class="suggest-line" onclick="applySuggestedHit()" title="Click to use suggested rate"></div>
       </div>
       <div id="fixedRespectRateWrap">
         <label for="payPerRespect">Pay Per Respect ($)</label>
-        <input type="number" id="payPerRespect" name="payPerRespect" value="0" min="0" step="50000" oninput="recalculate()" />
+        <input type="text" id="payPerRespect" name="payPerRespect" value="0" inputmode="numeric" oninput="formatCashInput(this); recalculate()" />
         <div id="suggestRespect" class="suggest-line" onclick="applySuggestedRespect()" title="Click to use suggested rate"></div>
       </div>
 
@@ -608,6 +608,12 @@
     latestRows.sort(compareRows);
   }
 
+  function toggleMemberFlag(id, flag, checked) {
+    if (!membersMap[id]) return;
+    membersMap[id][flag] = Boolean(checked);
+    recalculate();
+  }
+
   async function refreshSavedWarsList() {
     if (!db) return;
     try {
@@ -651,10 +657,10 @@
       if (cfg.warEnd !== undefined) document.getElementById("warEnd").value = cfg.warEnd;
       if (cfg.myFactionId !== undefined) document.getElementById("myFactionId").value = cfg.myFactionId;
       if (cfg.enemyFactionId !== undefined) document.getElementById("enemyFactionId").value = cfg.enemyFactionId;
-      if (cfg.sellAmount !== undefined) document.getElementById("sellAmount").value = cfg.sellAmount;
+      if (cfg.sellAmount !== undefined) document.getElementById("sellAmount").value = Number(cfg.sellAmount || 0).toLocaleString("en-US");
       if (cfg.sellTaxPct !== undefined) document.getElementById("sellTaxPct").value = cfg.sellTaxPct;
-      if (cfg.payPerHit !== undefined) document.getElementById("payPerHit").value = cfg.payPerHit;
-      if (cfg.payPerRespect !== undefined) document.getElementById("payPerRespect").value = cfg.payPerRespect;
+      if (cfg.payPerHit !== undefined) document.getElementById("payPerHit").value = Number(cfg.payPerHit || 0).toLocaleString("en-US");
+      if (cfg.payPerRespect !== undefined) document.getElementById("payPerRespect").value = Number(cfg.payPerRespect || 0).toLocaleString("en-US");
       if (cfg.factionCutPct !== undefined) document.getElementById("factionCutPct").value = cfg.factionCutPct;
       if (cfg.salariedPct !== undefined) document.getElementById("salariedPct").value = cfg.salariedPct;
       if (cfg.outsideHitRespect !== undefined) document.getElementById("outsideHitRespect").value = cfg.outsideHitRespect;
@@ -672,7 +678,10 @@
             salaried: Boolean(m.salaried),
             excluded: Boolean(m.excluded),
             hitLimited: Boolean(m.hitLimited),
-            payLimited: Boolean(m.payLimited)
+            payLimited: Boolean(m.payLimited),
+            manualWarHits: m.manualWarHits,
+            manualWarRespect: m.manualWarRespect,
+            manualNormRespect: m.manualNormRespect
           };
         }
         membersMap = normalizedMembers;
@@ -736,7 +745,10 @@
           salaried: Boolean(membersMap[String(id)]?.salaried),
           excluded: Boolean(membersMap[String(id)]?.excluded),
           hitLimited: Boolean(membersMap[String(id)]?.hitLimited),
-          payLimited: Boolean(membersMap[String(id)]?.payLimited)
+          payLimited: Boolean(membersMap[String(id)]?.payLimited),
+          manualWarHits: membersMap[String(id)]?.manualWarHits,
+          manualWarRespect: membersMap[String(id)]?.manualWarRespect,
+          manualNormRespect: membersMap[String(id)]?.manualNormRespect
         };
       }
       membersMap = { ...membersMap, ...nextMembers };
@@ -804,8 +816,6 @@
         if (cursorFrom > toTs) break;
         setStatus(`Fetching attacks for ${formatTctDate(fromTs)} (page ${page + 1}, ${Object.keys(incomingAttacks).length} loaded)...`);
 
-        // Use attacksfull (limit 1000) for more complete war hit coverage.
-        // Detailed 'attacks' selection was missing a significant number of hits for this war.
         const atkRes = await fetch(
           `https://api.torn.com/faction/?selections=attacksfull&from=${cursorFrom}&to=${toTs}&sort=ASC&key=${encodeURIComponent(key)}`
         );
@@ -829,15 +839,10 @@
           if (t > newestTs) newestTs = t;
         }
 
-        // Stop if fewer than the page limit (1000 for attacksfull) or no new attacks were added
         if (entries.length < 1000 || newInBatch === 0) {
           break;
         }
-        // Advance past the newest timestamp seen in this page.
-        // Using +1 is safe; duplicate timestamps are handled by the newInBatch check.
         cursorFrom = Math.max(cursorFrom + 1, newestTs + 1);
-
-        // Small delay to stay well under Torn API rate limits
         await new Promise(r => setTimeout(r, 750));
       }
 
@@ -861,8 +866,7 @@
         }
       }
 
-      // Enrich with detailed attacks data (chain, modifiers) where available.
-      // Detailed selection is incomplete, but useful for bonus-hit normalization.
+      // Enrich with detailed attacks data (chain, modifiers) where available
       try {
         setStatus(`Enriching ${Object.keys(attacksMap).length} attacks with detailed data...`);
         let detailCursor = fromTs;
@@ -878,7 +882,6 @@
           let detNew = 0;
           for (const [id, a] of Object.entries(detBatch)) {
             if (attacksMap[id]) {
-              // Overlay richer fields
               attacksMap[id] = { ...attacksMap[id], ...a };
               detNew++;
             }
@@ -926,8 +929,6 @@
   function isChainBonusHit(atk) {
     const chainNum = Number(atk.chain ?? atk.chain_count ?? 0);
     const modBonus = Number(atk.modifiers?.chain_bonus ?? atk.chain_bonus ?? atk.bonus ?? 0);
-    // Only treat large milestone-style bonuses as "bonus hits" to normalize to 10.
-    // Regular chain % multipliers (e.g. 1.10) are left alone.
     return modBonus >= 10 || CHAIN_BONUS_MILESTONES.has(chainNum);
   }
 
@@ -973,7 +974,6 @@
       stats[id] = { warHits: 0, warRespect: 0, chainOutsideHits: 0, ignoredOutsideHits: 0, qualifyingSequence: [], fromOfficial: false };
     }
 
-    // Ensure official members exist in stats
     for (const [uid, om] of Object.entries(officialMembers)) {
       if (!stats[uid]) {
         membersMap[uid] = {
@@ -988,9 +988,9 @@
       }
     }
 
-    // Build sequences from the attack log with the exact rules:
     // - On-faction bonus hits → 10 respect (if normalize on)
-    // - Outside hits → flat outsideRespect (default 2), ignore any bonus
+    // - Outside chain hits (10+ hit chain) → flat outsideRespect (default 2) for respect pay ONLY
+    // - Outside non-chain hits (<10 hit chain) → never counted for hits or respect pay
     for (const run of runs) {
       const isChain = run.length >= 10;
       for (const atk of run) {
@@ -1012,13 +1012,12 @@
           const rawResp = Number(atk.respect ?? atk.respect_gain ?? 0);
           let usedResp = rawResp;
           if (normalizeBonus && isChainBonusHit(atk)) {
-            usedResp = 10;  // bonus hit on enemy faction capped at 10
+            usedResp = 10;
           }
           stats[uid].warHits += 1;
           stats[uid].warRespect += rawResp;
           stats[uid].qualifyingSequence.push({ type: "war", respect: usedResp });
         } else if (isChain) {
-          // Outside hit: always flat respect, regardless of bonus
           stats[uid].chainOutsideHits += 1;
           stats[uid].qualifyingSequence.push({ type: "outsideChain", respect: outsideRespectFlat });
         } else {
@@ -1027,8 +1026,6 @@
       }
     }
 
-    // Ensure every member from the official report exists and gets their exact official war hit count.
-    // This covers players whose attacks never appear in the attacks/attacksfull API log.
     for (const [uid, om] of Object.entries(officialMembers)) {
       if (!membersMap[uid]) {
         membersMap[uid] = {
@@ -1055,11 +1052,10 @@
           stats[uid].qualifyingSequence.push({ type: "war", respect: avg });
         }
         stats[uid].warHits = officialHits;
-        stats[uid].warRespect = officialScore;          // official score into Respect column
+        stats[uid].warRespect = officialScore;
         stats[uid].fromOfficial = true;
       }
 
-      // Apply any manual overrides stored on the member
       const m = membersMap[uid];
       if (m) {
         if (m.manualWarHits !== undefined && m.manualWarHits !== null && m.manualWarHits !== "") {
@@ -1070,7 +1066,6 @@
           stats[uid].warRespect = Number(m.manualWarRespect) || 0;
         }
         if (m.manualNormRespect !== undefined && m.manualNormRespect !== null && m.manualNormRespect !== "") {
-          // Override the weighted sequence sum by replacing the sequence with a single synthetic entry
           const norm = Number(m.manualNormRespect) || 0;
           stats[uid].qualifyingSequence = stats[uid].qualifyingSequence.filter(item => item.type !== "war");
           if (norm > 0 || stats[uid].warHits > 0) {
@@ -1183,7 +1178,7 @@
     const el = document.getElementById("suggestHit");
     const rate = Number(el?.dataset.rate) || 0;
     if (rate > 0) {
-      document.getElementById("payPerHit").value = rate;
+      document.getElementById("payPerHit").value = Number(rate).toLocaleString("en-US");
       recalculate();
     }
   }
@@ -1192,17 +1187,17 @@
     const el = document.getElementById("suggestRespect");
     const rate = Number(el?.dataset.rate) || 0;
     if (rate > 0) {
-      document.getElementById("payPerRespect").value = rate;
+      document.getElementById("payPerRespect").value = Number(rate).toLocaleString("en-US");
       recalculate();
     }
   }
 
   function recalculate() {
     const payoutMode = document.getElementById("payoutMode").value;
-    const sellAmount = Math.max(0, Number(document.getElementById("sellAmount").value) || 0);
+    const sellAmount = parseCash(document.getElementById("sellAmount").value);
     const sellTaxPct = Math.max(0, Number(document.getElementById("sellTaxPct").value) || 0);
-    const payPerHit = Math.max(0, Number(document.getElementById("payPerHit").value) || 0);
-    const payPerRespect = Math.max(0, Number(document.getElementById("payPerRespect").value) || 0);
+    const payPerHit = parseCash(document.getElementById("payPerHit").value);
+    const payPerRespect = parseCash(document.getElementById("payPerRespect").value);
     const factionCutPct = Math.max(0, Number(document.getElementById("factionCutPct").value) || 0);
     const salariedPct = Math.max(0, Number(document.getElementById("salariedPct").value) || 0);
     const outsideHitRespect = Math.max(0, Number(document.getElementById("outsideHitRespect").value) || 0);
@@ -1224,14 +1219,17 @@
         qualifyingSequence: []
       };
 
-      const rawHitsMade = s.warHits + s.chainOutsideHits;
+      // Hit pay uses strictly true ranked war hits (never outside chain or outside non-chain hits).
+      const rawHitsMade = s.warHits;
+
+      // Respect pay uses normalized war respect + outside chain hits (10+ chain), never non-chain outside hits.
       let rawNormWarRespect = 0;
       for (const item of s.qualifyingSequence) {
         if (item.type === "war") rawNormWarRespect += item.respect;
       }
       const rawWeightedRespect = rawNormWarRespect + (s.chainOutsideHits * outsideHitRespect);
 
-      const hasHitCap = m.hitLimited && hitLimit > 0 && rawHitsMade > hitLimit;
+      const hasHitCap = m.hitLimited && hitLimit > 0 && (rawHitsMade > hitLimit || s.qualifyingSequence.length > hitLimit);
       const hitLimitedSeq = hasHitCap ? s.qualifyingSequence.slice(0, hitLimit) : s.qualifyingSequence;
 
       let hitLimitedWeightedRespect = 0;
@@ -1239,7 +1237,7 @@
         if (item.type === "war") hitLimitedWeightedRespect += item.respect;
         else hitLimitedWeightedRespect += outsideHitRespect;
       }
-      const hitLimitedHitsMade = hitLimitedSeq.length;
+      const hitLimitedHitsMade = hasHitCap ? Math.min(rawHitsMade, hitLimit) : rawHitsMade;
 
       const isPayable = !m.excluded && (!m.salaried || salariedEarnHits);
       return {
@@ -1560,10 +1558,10 @@
           myFactionId: Number(document.getElementById("myFactionId").value) || 0,
           enemyFactionId: Number(document.getElementById("enemyFactionId").value) || 0,
           enemyName: vsMatch ? vsMatch[1] : "",
-          sellAmount: Number(document.getElementById("sellAmount").value) || 0,
+          sellAmount: parseCash(document.getElementById("sellAmount").value),
           sellTaxPct: Number(document.getElementById("sellTaxPct").value) || 0,
-          payPerHit: Number(document.getElementById("payPerHit").value) || 0,
-          payPerRespect: Number(document.getElementById("payPerRespect").value) || 0,
+          payPerHit: parseCash(document.getElementById("payPerHit").value),
+          payPerRespect: parseCash(document.getElementById("payPerRespect").value),
           factionCutPct: Number(document.getElementById("factionCutPct").value) || 0,
           salariedPct: Number(document.getElementById("salariedPct").value) || 0,
           outsideHitRespect: Number(document.getElementById("outsideHitRespect").value) || 0,
@@ -1595,6 +1593,24 @@
     setStatus(`Copied ${lines.length} member payouts to clipboard.`, "ok");
   }
 
+  function parseCash(val) {
+    if (val === undefined || val === null) return 0;
+    const cleaned = String(val).replace(/[^0-9.-]/g, "");
+    return Math.max(0, Number(cleaned) || 0);
+  }
+
+  function formatCashInput(el) {
+    if (!el) return;
+    const raw = el.value.replace(/[^0-9]/g, "");
+    if (raw === "") {
+      el.value = "";
+      return;
+    }
+    const num = Number(raw);
+    el.value = num.toLocaleString("en-US");
+    try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) {}
+  }
+
   function formatMoney(n) {
     return "$" + Number(n || 0).toLocaleString("en-US");
   }
@@ -1609,7 +1625,6 @@
   loadLocalApiKey();
   renderTableHeaders();
   onPayoutModeChange();
-  // Re-check key presence after load (in case it was restored)
   setTimeout(persistLocalApiKey, 100);
   if (db) {
     refreshSavedWarsList().then(() => {
