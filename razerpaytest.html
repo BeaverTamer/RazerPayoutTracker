@@ -542,7 +542,7 @@
     { key: "warRespect", label: "Respect", title: "Raw Respect Earned on War Hits", defaultDir: "desc", type: "num" },
     { key: "weightedRespect", label: "Adj. Respect", title: "Adjusted Respect (Used for Payout Weighting)", defaultDir: "desc", type: "num" },
     { key: "warPoints", label: "War Pts", title: "RR Points from War Hits (2 pts each)", defaultDir: "desc", type: "num" },
-    { key: "chainPoints", label: "Chain Pts", title: "RR Points from Chain Hits (1 pt each, 10+ chains)", defaultDir: "desc", type: "num" },
+    { key: "chainPoints", label: "Chain Pts", title: "RR Points from Chain Hits (1 pt each, only chains with ≥1 opposing-faction hit)", defaultDir: "desc", type: "num" },
     { key: "totalPoints", label: "Total Pts", title: "Total RR Points (War + Chain)", defaultDir: "desc", type: "num" },
     { key: "chainOutsideHits", label: "Outside Chain", title: "Outside Chain Hits (10+)", defaultDir: "desc", type: "num" },
     { key: "ignoredOutsideHits", label: "Outside Non-Chain", title: "Outside Non-Chain Hits (<10)", defaultDir: "desc", type: "num" },
@@ -1302,7 +1302,12 @@
     }
 
     // Chain points from chain reports (1 per attack in 10+ chains)
+    // Only count chains that contain at least one war hit (hit on opposing faction).
+    // This excludes pure outside chains and post-score decay chains that should not hit the enemy.
     for (const report of Object.values(chainReports)) {
+      const warHitsInChain = Number(report.warhits || 0);
+      if (warHitsInChain <= 0) continue; // skip chains with no opposing-faction hits
+
       const members = report.members || {};
       for (const [uid, m] of Object.entries(members)) {
         const atks = Number(m.attacks) || 0;
