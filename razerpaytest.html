@@ -334,6 +334,7 @@
         <select id="payoutMode" name="payoutMode" onchange="onPayoutModeChange()">
           <option value="fixed_rate">Fixed Rate (Remainder → Salary)</option>
           <option value="pool_split">Pool Split (Salary % First)</option>
+          <option value="rr_points">RR Points Pay (RazerResistance)</option>
         </select>
       </div>
       <div>
@@ -524,6 +525,7 @@
   let attacksMap = {};
   let rankedWarsCache = {};
   let officialWarReport = null;   // official rankedwarreport data
+  let chainReports = {};           // chainId -> chainreport data for RR Points mode
   let currentWarId = null;
   let editsLocked = true;
   let latestRows = [];
@@ -539,6 +541,9 @@
     { key: "warHits", label: "Hits", title: "War Hits", defaultDir: "desc", type: "num" },
     { key: "warRespect", label: "Respect", title: "Raw Respect Earned on War Hits", defaultDir: "desc", type: "num" },
     { key: "weightedRespect", label: "Adj. Respect", title: "Adjusted Respect (Used for Payout Weighting)", defaultDir: "desc", type: "num" },
+    { key: "warPoints", label: "War Pts", title: "RR Points from War Hits (2 pts each)", defaultDir: "desc", type: "num" },
+    { key: "chainPoints", label: "Chain Pts", title: "RR Points from Chain Hits (1 pt each, 10+ chains)", defaultDir: "desc", type: "num" },
+    { key: "totalPoints", label: "Total Pts", title: "Total RR Points (War + Chain)", defaultDir: "desc", type: "num" },
     { key: "chainOutsideHits", label: "Outside Chain", title: "Outside Chain Hits (10+)", defaultDir: "desc", type: "num" },
     { key: "ignoredOutsideHits", label: "Outside Non-Chain", title: "Outside Non-Chain Hits (<10)", defaultDir: "desc", type: "num" },
     { key: "salaryPay", label: "Salary Pay", title: "Salary Pay", defaultDir: "desc", type: "num" },
@@ -555,20 +560,28 @@
   function onPayoutModeChange() {
     const mode = document.getElementById("payoutMode").value;
     const isFixed = mode === "fixed_rate";
+    const isRR = mode === "rr_points";
 
     document.getElementById("fixedHitRateWrap").classList.toggle("hidden", !isFixed);
     document.getElementById("fixedRespectRateWrap").classList.toggle("hidden", !isFixed);
-    document.getElementById("poolSalariedPctWrap").classList.toggle("hidden", isFixed);
+    document.getElementById("poolSalariedPctWrap").classList.toggle("hidden", isFixed || isRR);
 
-    document.getElementById("hitPoolLabel").textContent = isFixed
-      ? "Total Hit/Respect Paid ($)"
-      : "Remaining Pool ($)";
-    document.getElementById("salariedPoolLabel").textContent = isFixed
-      ? "Remaining for Salary ($)"
-      : "Salaried Pool ($)";
-    document.getElementById("factionCutLabel").textContent = isFixed
-      ? "Unallocated / Faction ($)"
-      : "Faction Cut ($)";
+    if (isRR) {
+      document.getElementById("hitPoolLabel").textContent = "Total Points";
+      document.getElementById("salariedPoolLabel").textContent = "Per Point Value ($)";
+      document.getElementById("factionCutLabel").textContent = "Faction Cut ($)";
+      // Optionally update the bottom two if we want, but they are static labels
+    } else {
+      document.getElementById("hitPoolLabel").textContent = isFixed
+        ? "Total Hit/Respect Paid ($)"
+        : "Remaining Pool ($)";
+      document.getElementById("salariedPoolLabel").textContent = isFixed
+        ? "Remaining for Salary ($)"
+        : "Salaried Pool ($)";
+      document.getElementById("factionCutLabel").textContent = isFixed
+        ? "Unallocated / Faction ($)"
+        : "Faction Cut ($)";
+    }
 
     recalculate();
   }
@@ -890,6 +903,60 @@
         } catch (e) {
           console.warn("Failed to load rankedwarreport:", e);
         }
+      }
+
+      // Fetch chains during war period for RR Points mode
+      chainReports = {};
+      try {
+        setStatus("Fetching chains during war period...");
+        let chainFrom = fromTs;
+        const allChains = {};
+        for (let page = 0; page < 10; page++) {
+          const chainRes = await fetch(
+            `https://api.torn.com/faction/?selections=chains&from=${chainFrom}&to=${toTs}&key=${encodeURIComponent(key)}`
+          );
+          const chainData = await chainRes.json();
+          if (chainData.error || !chainData.chains) break;
+          const batch = chainData.chains;
+          const entries = Object.entries(batch);
+          if (entries.length === 0) break;
+          Object.assign(allChains, batch);
+          if (entries.length < 100) break;
+          // Page by taking the earliest end + 1 as new from? Wait, better use the max end
+          let maxEnd = 0;
+          for (const c of Object.values(batch)) {
+            const e = Number(c.end || 0);
+            if (e > maxEnd) maxEnd = e;
+          }
+          if (maxEnd <= chainFrom) break;
+          chainFrom = maxEnd + 1;
+          await new Promise(r => setTimeout(r, 600));
+        }
+
+        const qualifying = Object.entries(allChains).filter(([, c]) => Number(c.chain || 0) >= 10);
+        setStatus(`Found ${qualifying.length} chains of 10+ hits. Loading reports...`);
+
+        for (let i = 0; i < qualifying.length; i++) {
+          const [chainId] = qualifying[i];
+          if (i > 0 && i % 5 === 0) {
+            setStatus(`Loading chain reports (${i}/${qualifying.length})...`);
+          }
+          try {
+            const crRes = await fetch(
+              `https://api.torn.com/torn/${chainId}?selections=chainreport&key=${encodeURIComponent(key)}`
+            );
+            const crData = await crRes.json();
+            if (!crData.error && crData.chainreport) {
+              chainReports[chainId] = crData.chainreport;
+            }
+          } catch (e) {
+            console.warn(`Failed chainreport ${chainId}:`, e);
+          }
+          await new Promise(r => setTimeout(r, 500));
+        }
+        setStatus(`Loaded ${Object.keys(chainReports).length} chain reports.`, "ok");
+      } catch (e) {
+        console.warn("Chain fetch failed:", e);
       }
 
       // Enrich with detailed attacks data (chain, modifiers) where available
@@ -1218,6 +1285,46 @@
     }
   }
 
+  /**
+   * RR Points: 2 pts per official war hit + 1 pt per chain hit (from 10+ chain reports).
+   * Stacks naturally because war hits that occurred in chains are counted in both.
+   */
+  function calculateRRPoints() {
+    const myFactionId = Number(document.getElementById("myFactionId").value) || 0;
+    const officialMembers = officialWarReport?.factions?.[String(myFactionId)]?.members || {};
+
+    const points = {};
+
+    // War points from official report (2 per war hit)
+    for (const [uid, om] of Object.entries(officialMembers)) {
+      const hits = Number(om.attacks) || 0;
+      points[uid] = { warHits: hits, warPoints: hits * 2, chainHits: 0, chainPoints: 0 };
+    }
+
+    // Chain points from chain reports (1 per attack in 10+ chains)
+    for (const report of Object.values(chainReports)) {
+      const members = report.members || {};
+      for (const [uid, m] of Object.entries(members)) {
+        const atks = Number(m.attacks) || 0;
+        if (atks <= 0) continue;
+        if (!points[uid]) {
+          points[uid] = { warHits: 0, warPoints: 0, chainHits: 0, chainPoints: 0 };
+        }
+        points[uid].chainHits += atks;
+        points[uid].chainPoints += atks; // 1 pt each
+      }
+    }
+
+    // Ensure all members have entries
+    for (const id of Object.keys(membersMap)) {
+      if (!points[id]) {
+        points[id] = { warHits: 0, warPoints: 0, chainHits: 0, chainPoints: 0 };
+      }
+    }
+
+    return points;
+  }
+
   function recalculate() {
     const payoutMode = document.getElementById("payoutMode").value;
     const sellAmount = parseCash(document.getElementById("sellAmount").value);
@@ -1235,6 +1342,7 @@
     const netAfterTax = Math.floor(sellAmount * (1 - sellTaxPct / 100));
     const salariedMembers = Object.values(membersMap).filter(m => m.salaried && !m.excluded);
     const hitStats = classifyHits(normalizeBonus);
+    const rrPointsMap = payoutMode === "rr_points" ? calculateRRPoints() : null;
 
     const rows = Object.values(membersMap).map(m => {
       const s = hitStats[m.id] || {
@@ -1244,6 +1352,9 @@
         ignoredOutsideHits: 0,
         qualifyingSequence: []
       };
+
+      const rr = rrPointsMap?.[m.id] || { warHits: 0, warPoints: 0, chainHits: 0, chainPoints: 0 };
+      const totalPoints = (rr.warPoints || 0) + (rr.chainPoints || 0);
 
       // Hit pay uses strictly true ranked war hits (never outside chain or outside non-chain hits).
       const rawHitsMade = s.warHits;
@@ -1277,7 +1388,11 @@
         uncappedEligibleRespect: isPayable ? rawWeightedRespect : 0,
         uncappedEligibleHits: isPayable ? rawHitsMade : 0,
         hitLimitedEligibleRespect: isPayable ? hitLimitedWeightedRespect : 0,
-        hitLimitedEligibleHits: isPayable ? hitLimitedHitsMade : 0
+        hitLimitedEligibleHits: isPayable ? hitLimitedHitsMade : 0,
+        warPoints: rr.warPoints || 0,
+        chainPoints: rr.chainPoints || 0,
+        totalPoints,
+        chainHits: rr.chainHits || 0
       };
     });
 
@@ -1286,6 +1401,68 @@
 
     let totalWeightedRespect = 0;
     let totalHitsMade = 0;
+
+    if (payoutMode === "rr_points") {
+      // RR Points Pay: pure points-based split of (net after tax minus faction cut)
+      const factionCut = Math.floor(netAfterTax * (factionCutPct / 100));
+      const pool = Math.max(0, netAfterTax - factionCut);
+
+      let totalPointsAll = 0;
+      const payableRows = rows.filter(r => !r.excluded && r.totalPoints > 0);
+      for (const r of payableRows) totalPointsAll += r.totalPoints;
+
+      const perPoint = totalPointsAll > 0 ? pool / totalPointsAll : 0;
+
+      latestRows = rows.map(r => {
+        if (r.excluded) {
+          return {
+            ...r,
+            countedHitsMade: 0,
+            isHitCapped: false,
+            weightedRespect: 0,
+            salaryPay: 0,
+            respectPay: 0,
+            hitPay: 0,
+            totalPay: 0,
+            isRespectPayCapped: false,
+            isHitPayCapped: false,
+            isEarnedPayCapped: false
+          };
+        }
+        const pay = Math.floor(r.totalPoints * perPoint);
+        return {
+          ...r,
+          countedHitsMade: r.warHits,
+          isHitCapped: false,
+          weightedRespect: r.weightedRespect || 0,
+          salaryPay: 0,
+          respectPay: 0,
+          hitPay: 0,
+          totalPay: pay,
+          isRespectPayCapped: false,
+          isHitPayCapped: false,
+          isEarnedPayCapped: false
+        };
+      });
+
+      sortLatestRows();
+
+      document.getElementById("netAfterTax").textContent = formatMoney(netAfterTax);
+      document.getElementById("hitPoolAmt").textContent = totalPointsAll.toLocaleString("en-US") + " pts";
+      salariedPoolEl.textContent = formatMoney(Math.floor(perPoint));
+      document.getElementById("factionCutAmt").textContent = formatMoney(factionCut);
+      document.getElementById("totalRespect").textContent = totalPointsAll.toFixed(0);
+      document.getElementById("totalQualifyingHits").textContent = payableRows.length.toLocaleString("en-US") + " members";
+      // Suggestions not relevant here
+      const suggestHitEl = document.getElementById("suggestHit");
+      const suggestRespEl = document.getElementById("suggestRespect");
+      if (suggestHitEl) suggestHitEl.textContent = "";
+      if (suggestRespEl) suggestRespEl.textContent = "";
+
+      renderTableHeaders();
+      renderTable();
+      return;
+    }
 
     if (payoutMode === "fixed_rate") {
       // Fixed Rate Mode: calculate hit/respect pay first, then split remainder among salaried members
@@ -1492,7 +1669,7 @@
   function renderTable() {
     const tbody = document.getElementById("memberTableBody");
     if (latestRows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="14" style="text-align:center; color:var(--muted); padding:16px;">No members loaded yet. Sync from Torn or select a saved war.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="17" style="text-align:center; color:var(--muted); padding:16px;">No members loaded yet. Sync from Torn or select a saved war.</td></tr>`;
       return;
     }
 
@@ -1530,6 +1707,9 @@
             }
           </div>
         </td>
+        <td style="color: var(--accent); font-weight: 600;">${r.warPoints || 0}</td>
+        <td style="color: var(--accent);">${r.chainPoints || 0}</td>
+        <td style="color: var(--text); font-weight: 700;">${r.totalPoints || 0}</td>
         <td>${r.chainOutsideHits}</td>
         <td style="color: var(--muted)">${r.ignoredOutsideHits}</td>
         <td>${formatMoney(r.salaryPay)}</td>
