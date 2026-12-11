@@ -19,55 +19,6 @@
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; padding: 10px; background: var(--bg); color: var(--text); }
-    #lockScreen {
-      min-height: calc(100vh - 20px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-    #lockScreen[hidden] { display: none !important; }
-    .lock-card {
-      width: min(440px, 100%);
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 22px;
-    }
-    .lock-banner {
-      display: block;
-      width: 100%;
-      height: auto;
-      border-radius: 6px;
-      margin-bottom: 14px;
-    }
-    .lock-card h2 {
-      margin: 0 0 6px;
-      font-size: 1.08rem;
-      font-weight: 700;
-      text-align: center;
-      color: var(--text);
-    }
-    .lock-sub {
-      margin: 0 0 14px;
-      text-align: center;
-      color: var(--muted);
-      font-size: 0.82rem;
-    }
-    .lock-card input {
-      margin-bottom: 12px;
-    }
-    .lock-actions {
-      display: flex;
-      gap: 8px;
-    }
-    .lock-error {
-      color: var(--red);
-      font-size: 0.84rem;
-      min-height: 1.25em;
-      margin: 12px 0 0;
-      line-height: 1.4;
-    }
     .container { max-width: 1560px; margin: 0 auto; }
     h1 { margin: 0; font-size: 1.3rem; }
     .header-row {
@@ -77,11 +28,6 @@
       justify-content: space-between;
       gap: 10px;
       margin-bottom: 12px;
-    }
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
     }
     .hub-btn {
       display: inline-flex;
@@ -98,18 +44,6 @@
       white-space: nowrap;
     }
     .hub-btn:hover { background: #244d39; color: #fff; }
-    .lock-btn {
-      width: auto;
-      height: auto;
-      padding: 7px 12px;
-      background: #263042;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      font-weight: 600;
-      font-size: 0.85rem;
-      white-space: nowrap;
-    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -334,27 +268,10 @@
   </style>
 </head>
 <body>
-<div id="lockScreen">
-  <form class="lock-card" id="lockForm">
-    <img class="lock-banner" src="https://beavertamer.github.io/RazersWarTracker/razers.png" alt="Razers" onerror="this.style.display='none'" />
-    <h2>Welcome Razers, please input a public key.</h2>
-    <p class="lock-sub">Razers · HellRazers · OccamsRazers · RazerResistance</p>
-    <input id="lockKey" type="password" autocomplete="off" placeholder="Public Torn API key" />
-    <div class="lock-actions">
-      <button type="submit">Unlock</button>
-      <button type="button" class="secondary" id="lockShow" style="flex:0 0 84px;">Show</button>
-    </div>
-    <p class="lock-error" id="lockError"></p>
-  </form>
-</div>
-
-<div class="container" id="app" style="display:none">
+<div class="container">
   <div class="header-row">
     <h1>Faction War Payout Calculator</h1>
-    <div class="header-actions">
-      <a class="hub-btn" href="https://beavertamer.github.io/RazerHub/" target="_blank" rel="noopener noreferrer" title="Open Razers Hub">Razers Hub</a>
-      <button type="button" class="lock-btn" id="lockNowBtn" title="Clear saved key and lock page">Lock</button>
-    </div>
+    <a class="hub-btn" href="https://beavertamer.github.io/RazerHub/" target="_blank" rel="noopener noreferrer" title="Open Razers Hub">Razers Hub</a>
   </div>
 
   <!-- 1. API & War Selection -->
@@ -362,7 +279,7 @@
     <div class="grid">
       <div>
         <label for="apiKey">Torn API Key (Saved Locally Only) <span id="keyStatus" style="color:var(--muted); font-weight:400;"></span></label>
-        <input type="password" id="apiKey" name="apiKey" autocomplete="off" placeholder="Enter Torn API Key" 
+        <input type="password" id="apiKey" name="apiKey" autocomplete="off" placeholder="Enter Torn API Key"
                oninput="persistLocalApiKey()" onchange="persistLocalApiKey()" onblur="persistLocalApiKey()" onpaste="setTimeout(persistLocalApiKey, 0)" />
       </div>
       <div>
@@ -514,23 +431,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
 <script>
-  const OUR_FACTIONS = [
-    { id: 40449, name: "Razers" },
-    { id: 48277, name: "HellRazers" },
-    { id: 48628, name: "OccamsRazers" },
-    { id: 40385, name: "RazerResistance" }
-  ];
-  const VERIFY_MS = 12 * 60 * 60 * 1000;
   const LOCAL_API_KEY_STORAGE = "razers_war_payout_api_key";
-
-  let verifyTimer = null;
-  let appInitialized = false;
-
-  const lockScreen = document.getElementById("lockScreen");
-  const appWrap = document.getElementById("app");
-  const lockForm = document.getElementById("lockForm");
-  const lockKeyInput = document.getElementById("lockKey");
-  const lockError = document.getElementById("lockError");
 
   const firebaseConfig = {
     apiKey: "AIzaSyC1B6-tReQgkuST7sQW0erUZMpWCQTEhFE",
@@ -552,124 +453,1378 @@
     }
   }
 
-  function saveSharedAuthKey(val) {
-    if (!val) return;
+  function readWindowNameKey() {
     try {
-      localStorage.setItem("torn_pub_key", val);
-      localStorage.setItem(LOCAL_API_KEY_STORAGE, val);
+      if (!window.name) return "";
+      const parsed = JSON.parse(window.name);
+      return parsed && typeof parsed.razersWarApiKey === "string" ? parsed.razersWarApiKey : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function writeWindowNameKey(val) {
+    try {
+      let state = {};
+      if (window.name) {
+        try {
+          const parsed = JSON.parse(window.name);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            state = parsed;
+          }
+        } catch (_) {}
+      }
+      if (val) state.razersWarApiKey = val;
+      else delete state.razersWarApiKey;
+      window.name = JSON.stringify(state);
     } catch (_) {}
-    document.cookie = "torn_pub_key=" + encodeURIComponent(val) + "; max-age=31536000; path=/; SameSite=Lax";
+  }
+
+  function loadLocalApiKey() {
+    let saved = "";
+    try {
+      saved = localStorage.getItem(LOCAL_API_KEY_STORAGE) || "";
+    } catch (_) {}
+    if (!saved) {
+      saved = readWindowNameKey();
+    }
+    if (saved) {
+      document.getElementById("apiKey").value = saved.trim();
+      persistLocalApiKey();
+    }
+  }
+
+  function persistLocalApiKey() {
+    const input = document.getElementById("apiKey");
+    const val = (input?.value || "").trim();
+    if (input && input.value !== val) {
+      input.value = val;
+    }
+    try {
+      if (val) localStorage.setItem(LOCAL_API_KEY_STORAGE, val);
+      else localStorage.removeItem(LOCAL_API_KEY_STORAGE);
+    } catch (_) {}
     writeWindowNameKey(val);
-  }
 
-  function clearSavedAuth() {
-    try {
-      localStorage.removeItem("torn_pub_key");
-      localStorage.removeItem(LOCAL_API_KEY_STORAGE);
-      localStorage.removeItem("razers_verified_at");
-    } catch (_) {}
-    document.cookie = "torn_pub_key=; Max-Age=0; path=/; SameSite=Lax";
-    writeWindowNameKey("");
-  }
-
-  function verifiedAge() {
-    const at = Number(localStorage.getItem("razers_verified_at") || 0);
-    return at ? Date.now() - at : VERIFY_MS;
-  }
-
-  function scheduleVerify() {
-    if (verifyTimer) clearTimeout(verifyTimer);
-    verifyTimer = setTimeout(runVerify, Math.max(1000, VERIFY_MS - verifiedAge()));
-  }
-
-  async function fetchTornAuthApi(endpointPath) {
-    const directUrl = "https://api.torn.com" + endpointPath;
-    const proxies = [
-      directUrl,
-      "https://api.allorigins.win/raw?url=" + encodeURIComponent(directUrl),
-      "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(directUrl)
-    ];
-    let lastErr = null;
-    for (const url of proxies) {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const data = await res.json();
-        if (data.error) throw new Error(data.error.error);
-        return data;
-      } catch (err) {
-        lastErr = err;
+    const keyStatus = document.getElementById("keyStatus");
+    if (keyStatus) {
+      if (val.length >= 8) {
+        keyStatus.textContent = "✓ Key detected";
+        keyStatus.style.color = "var(--green)";
+      } else if (val.length > 0) {
+        keyStatus.textContent = "(too short)";
+        keyStatus.style.color = "var(--amber)";
+      } else {
+        keyStatus.textContent = "";
       }
     }
-    throw lastErr || new Error("Network error");
-  }
 
-  async function readOwner(key) {
-    const data = await fetchTornAuthApi("/v2/user?selections=basic,faction&key=" + encodeURIComponent(key) + "&comment=RazerPayoutTracker");
-    const faction = data.faction || {};
-    const profile = data.profile || {};
-    const pName = profile.name || data.name || "This key";
-    const fId = Number(faction.id || faction.faction_id || profile.faction_id || 0);
-    const matched = OUR_FACTIONS.find(f => f.id === fId);
-    const fName = matched ? matched.name : (faction.name || faction.faction_name || "no faction");
-    return { factionId: fId, factionName: fName, playerName: pName };
-  }
-
-  function lockPage(message) {
-    clearSavedAuth();
-    document.getElementById("apiKey").value = "";
-    if (verifyTimer) {
-      clearTimeout(verifyTimer);
-      verifyTimer = null;
-    }
-    appWrap.style.display = "none";
-    lockScreen.hidden = false;
-    lockKeyInput.value = "";
-    lockError.textContent = message || "";
-  }
-
-  async function runVerify() {
-    const key = (document.getElementById("apiKey").value || loadLocalApiKeyValue()).trim();
-    if (!key) return;
-    try {
-      const who = await readOwner(key);
-      if (!OUR_FACTIONS.some(f => f.id === who.factionId)) {
-        lockPage(who.playerName + " is no longer in a Razer faction.");
-        return;
-      }
-      localStorage.setItem("razers_verified_at", String(Date.now()));
-      scheduleVerify();
-    } catch (err) {
-      verifyTimer = setTimeout(runVerify, 30 * 60 * 1000);
+    if (val.length >= 8) {
+      setStatus("API key saved locally. Click “Sync War & Attacks from Torn” to load wars.", "ok");
     }
   }
 
-  function initAppOnce() {
-    if (appInitialized) return;
-    appInitialized = true;
-    renderTableHeaders();
-    onPayoutModeChange();
-    if (db) {
-      refreshSavedWarsList().then(() => {
-        const keyPresent = (document.getElementById("apiKey")?.value || "").trim().length >= 8;
-        setStatus(keyPresent
-          ? "Connected. API key detected — click Sync to load wars."
-          : "Connected to RazersAllianceWarPayout DB. Enter your Torn API key and click Sync.",
-          "ok");
-      });
+  let membersMap = {};
+  let attacksMap = {};
+  let rankedWarsCache = {};
+  let officialWarReport = null;
+  let chainReports = {};
+  let currentWarId = null;
+  let editsLocked = true;
+  let latestRows = [];
+  let sortKey = "totalPay";
+  let sortDir = "desc";
+
+  const COLUMNS = [
+    { key: "salaried", label: "$", title: "Salaried", defaultDir: "desc", type: "bool" },
+    { key: "excluded", label: "X", title: "Exclude from Payment", defaultDir: "desc", type: "bool" },
+    { key: "hitLimited", label: "HLim", title: "Apply Hit Limit to Member", defaultDir: "desc", type: "bool" },
+    { key: "payLimited", label: "$Lim", title: "Apply Max Payout Limit to Member", defaultDir: "desc", type: "bool" },
+    { key: "name", label: "Member", title: "Member", defaultDir: "asc", type: "string" },
+    { key: "warHits", label: "Hits", title: "War Hits", defaultDir: "desc", type: "num" },
+    { key: "warRespect", label: "Respect", title: "Raw Respect Earned on War Hits", defaultDir: "desc", type: "num" },
+    { key: "weightedRespect", label: "Adj. Respect", title: "Adjusted Respect (Used for Payout Weighting)", defaultDir: "desc", type: "num" },
+    { key: "warPoints", label: "War Pts", title: "RR Points from War Hits (2 pts each)", defaultDir: "desc", type: "num" },
+    { key: "chainPoints", label: "Chain Pts", title: "RR Points from Chain Hits (1 pt each, only chains with ≥1 opposing-faction hit)", defaultDir: "desc", type: "num" },
+    { key: "totalPoints", label: "Total Pts", title: "Total RR Points (War + Chain)", defaultDir: "desc", type: "num" },
+    { key: "chainOutsideHits", label: "Outside Chain", title: "Outside Chain Hits (10+)", defaultDir: "desc", type: "num" },
+    { key: "ignoredOutsideHits", label: "Outside Non-Chain", title: "Outside Non-Chain Hits (<10)", defaultDir: "desc", type: "num" },
+    { key: "salaryPay", label: "Salary Pay", title: "Salary Pay", defaultDir: "desc", type: "num" },
+    { key: "respectPay", label: "Respect Pay", title: "Respect Pay", defaultDir: "desc", type: "num" },
+    { key: "hitPay", label: "Hit Pay", title: "Hit Pay", defaultDir: "desc", type: "num" },
+    { key: "totalPay", label: "Total Pay", title: "Total Payout (Salary + Earned)", defaultDir: "desc", type: "num" }
+  ];
+
+  const WIN_RESULTS = new Set(["Attacked", "Mugged", "Hospitalized"]);
+  const CHAIN_BONUS_MILESTONES = new Set([
+    10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000
+  ]);
+
+  function onPayoutModeChange() {
+    const mode = document.getElementById("payoutMode").value;
+    const isFixed = mode === "fixed_rate";
+    const isRR = mode === "rr_points";
+
+    document.getElementById("fixedHitRateWrap").classList.toggle("hidden", !isFixed);
+    document.getElementById("fixedRespectRateWrap").classList.toggle("hidden", !isFixed);
+    document.getElementById("poolSalariedPctWrap").classList.toggle("hidden", isFixed || isRR);
+
+    if (isRR) {
+      document.getElementById("hitPoolLabel").textContent = "Total Points";
+      document.getElementById("salariedPoolLabel").textContent = "Per Point Value ($)";
+      document.getElementById("factionCutLabel").textContent = "Faction Cut ($)";
     } else {
-      setStatus("Running in local/Torn mode (Firebase SDK unavailable—check browser console).", "err");
+      document.getElementById("hitPoolLabel").textContent = isFixed
+        ? "Total Hit/Respect Paid ($)"
+        : "Remaining Pool ($)";
+      document.getElementById("salariedPoolLabel").textContent = isFixed
+        ? "Remaining for Salary ($)"
+        : "Salaried Pool ($)";
+      document.getElementById("factionCutLabel").textContent = isFixed
+        ? "Unallocated / Faction ($)"
+        : "Faction Cut ($)";
+    }
+
+    recalculate();
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatTctDate(unixSec) {
+    if (!unixSec) return "Unknown";
+    return new Date(unixSec * 1000).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC"
+    }) + " TCT";
+  }
+
+  function renderTableHeaders() {
+    const headRow = document.getElementById("memberTableHeadRow");
+    headRow.innerHTML = COLUMNS.map(col => {
+      const isSorted = sortKey === col.key;
+      const arrow = isSorted ? (sortDir === "asc" ? "▲" : "▼") : "⇅";
+      return `<th class="${isSorted ? "sorted" : ""}" title="${escapeHtml(col.title || col.label)}" onclick="setSortColumn('${col.key}')">${escapeHtml(col.label)}<span class="sort-arrow">${arrow}</span></th>`;
+    }).join("");
+  }
+
+  function setSortColumn(key) {
+    const col = COLUMNS.find(c => c.key === key);
+    if (sortKey === key) {
+      sortDir = sortDir === "asc" ? "desc" : "asc";
+    } else {
+      sortKey = key;
+      sortDir = col?.defaultDir || "desc";
+    }
+    sortLatestRows();
+    renderTableHeaders();
+    renderTable();
+  }
+
+  function compareRows(a, b) {
+    const col = COLUMNS.find(c => c.key === sortKey) || { type: "num" };
+    const mult = sortDir === "asc" ? 1 : -1;
+    let cmp = 0;
+
+    if (col.type === "bool") {
+      cmp = (a[sortKey] ? 1 : 0) - (b[sortKey] ? 1 : 0);
+    } else if (col.type === "string") {
+      cmp = String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" });
+    } else {
+      cmp = (Number(a[sortKey]) || 0) - (Number(b[sortKey]) || 0);
+    }
+
+    if (cmp !== 0) return cmp * mult;
+    return String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" });
+  }
+
+  function sortLatestRows() {
+    latestRows.sort(compareRows);
+  }
+
+  function toggleMemberFlag(id, flag, checked) {
+    if (!membersMap[id]) return;
+    membersMap[id][flag] = Boolean(checked);
+    recalculate();
+  }
+
+  async function refreshSavedWarsList() {
+    if (!db) return;
+    try {
+      const snap = await db.ref("wars").once("value");
+      const warsObj = snap.val() || {};
+      const select = document.getElementById("savedWarSelect");
+      const currentVal = select.value;
+
+      select.innerHTML = `<option value="">-- Select Saved War (${Object.keys(warsObj).length}) --</option>`;
+      const keys = Object.keys(warsObj).sort((a, b) => Number(b) - Number(a));
+      for (const key of keys) {
+        const w = warsObj[key] || {};
+        const cfg = w.payoutConfig || {};
+        const atkCount = w.attacks ? Object.keys(w.attacks).length : 0;
+        const dateLabel = formatTctDate(Number(key));
+        const label = cfg.enemyName
+          ? `${dateLabel} vs ${cfg.enemyName} (${atkCount} hits)`
+          : `${dateLabel} (${atkCount} hits)`;
+        const opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = label;
+        select.appendChild(opt);
+      }
+
+      if (currentVal && warsObj[currentVal]) select.value = currentVal;
+    } catch (err) {
+      setStatus(`Failed to read saved wars: ${err.message}`, "err");
     }
   }
 
-  function openApp(key) {
-    lockScreen.hidden = true;
-    appWrap.style.display = "";
-    saveSharedAuthKey(key);
-    document.getElementById("apiKey").value = key;
-    persistLocalApiKey();
-    initAppOnce();
-    scheduleVerify();
+  async function loadSavedWar(warKey) {
+    if (!db || !warKey) return;
+    try {
+      const snap = await db.ref(`wars/${warKey}`).once("value");
+      const warData = snap.val();
+      if (!warData) return setStatus(`No data found for war ${warKey}.`, "err");
+
+      const cfg = warData.payoutConfig || {};
+      if (cfg.payoutMode !== undefined) document.getElementById("payoutMode").value = cfg.payoutMode;
+      if (cfg.warStart !== undefined) document.getElementById("warStart").value = cfg.warStart;
+      if (cfg.warEnd !== undefined) document.getElementById("warEnd").value = cfg.warEnd;
+      if (cfg.myFactionId !== undefined) document.getElementById("myFactionId").value = cfg.myFactionId;
+      if (cfg.enemyFactionId !== undefined) document.getElementById("enemyFactionId").value = cfg.enemyFactionId;
+      if (cfg.sellAmount !== undefined) document.getElementById("sellAmount").value = Number(cfg.sellAmount || 0).toLocaleString("en-US");
+      if (cfg.sellTaxPct !== undefined) document.getElementById("sellTaxPct").value = cfg.sellTaxPct;
+      if (cfg.payPerHit !== undefined) document.getElementById("payPerHit").value = Number(cfg.payPerHit || 0).toLocaleString("en-US");
+      if (cfg.payPerRespect !== undefined) document.getElementById("payPerRespect").value = Number(cfg.payPerRespect || 0).toLocaleString("en-US");
+      if (cfg.factionCutPct !== undefined) document.getElementById("factionCutPct").value = cfg.factionCutPct;
+      if (cfg.salariedPct !== undefined) document.getElementById("salariedPct").value = cfg.salariedPct;
+      if (cfg.outsideHitRespect !== undefined) document.getElementById("outsideHitRespect").value = cfg.outsideHitRespect;
+      if (cfg.normalizeChainBonus !== undefined) document.getElementById("normalizeChainBonus").value = cfg.normalizeChainBonus;
+      if (cfg.salariedEarnHits !== undefined) document.getElementById("salariedEarnHits").value = cfg.salariedEarnHits;
+      document.getElementById("hitLimit").value = cfg.hitLimit !== undefined ? cfg.hitLimit : 0;
+      document.getElementById("payoutLimit").value = cfg.payoutLimit !== undefined ? cfg.payoutLimit : 0;
+
+      if (warData.members) {
+        const normalizedMembers = {};
+        for (const [id, m] of Object.entries(warData.members)) {
+          normalizedMembers[id] = {
+            id,
+            name: m.name || `ID ${id}`,
+            salaried: Boolean(m.salaried),
+            excluded: Boolean(m.excluded),
+            hitLimited: Boolean(m.hitLimited),
+            payLimited: Boolean(m.payLimited),
+            manualWarHits: m.manualWarHits,
+            manualWarRespect: m.manualWarRespect,
+            manualNormRespect: m.manualNormRespect
+          };
+        }
+        membersMap = normalizedMembers;
+      }
+
+      attacksMap = warData.attacks || {};
+      onPayoutModeChange();
+      setStatus(`Loaded saved war (${formatTctDate(Number(warKey))}, ${Object.keys(attacksMap).length} attacks).`, "ok");
+    } catch (err) {
+      setStatus(`Error loading saved war: ${err.message}`, "err");
+    }
   }
 
-  async function tryUnlock
+  function applyRankedWarSelection(warId, myFactionId) {
+    currentWarId = warId;
+    const entry = rankedWarsCache[warId];
+    if (!entry) return;
+    const wInfo = entry.war || entry;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const startTs = Number(wInfo.start || 0);
+    const rawEnd = Number(wInfo.end || 0);
+    const endTs = rawEnd > 0 ? rawEnd : Math.max(nowSec, startTs);
+
+    document.getElementById("warStart").value = startTs;
+    document.getElementById("warEnd").value = endTs;
+
+    if (entry.factions) {
+      const enemyId = Object.keys(entry.factions).find(fid => Number(fid) !== Number(myFactionId));
+      if (enemyId) document.getElementById("enemyFactionId").value = enemyId;
+    }
+  }
+
+  async function selectRankedWar(warId) {
+    if (!warId) return;
+    const myFactionId = Number(document.getElementById("myFactionId").value) || 0;
+    applyRankedWarSelection(warId, myFactionId);
+    await syncTornData(true);
+  }
+
+  async function syncTornData(keepSelectedWar = false) {
+    const key = (document.getElementById("apiKey")?.value || "").trim();
+    if (!key) return setStatus("No API key detected. Paste your Torn API key in the box above, then click Sync.", "err");
+    persistLocalApiKey();
+
+    setStatus("Fetching faction roster and ranked wars from Torn...");
+    try {
+      const baseRes = await fetch(`https://api.torn.com/faction/?selections=basic,rankedwars&key=${encodeURIComponent(key)}`);
+      const baseData = await baseRes.json();
+      if (baseData.error) {
+        return setStatus(`Torn API Error (${baseData.error.code}): ${baseData.error.error}`, "err");
+      }
+
+      const detectedFactionId = Number(baseData.ID || baseData.id || 0);
+      if (detectedFactionId) document.getElementById("myFactionId").value = detectedFactionId;
+
+      const nextMembers = {};
+      for (const [id, info] of Object.entries(baseData.members || {})) {
+        nextMembers[String(id)] = {
+          id: String(id),
+          name: info.name || `Member ${id}`,
+          salaried: Boolean(membersMap[String(id)]?.salaried),
+          excluded: Boolean(membersMap[String(id)]?.excluded),
+          hitLimited: Boolean(membersMap[String(id)]?.hitLimited),
+          payLimited: Boolean(membersMap[String(id)]?.payLimited),
+          manualWarHits: membersMap[String(id)]?.manualWarHits,
+          manualWarRespect: membersMap[String(id)]?.manualWarRespect,
+          manualNormRespect: membersMap[String(id)]?.manualNormRespect
+        };
+      }
+      membersMap = { ...membersMap, ...nextMembers };
+
+      rankedWarsCache = baseData.rankedwars || {};
+      const warSelect = document.getElementById("rankedWarSelect");
+      const prevWarId = warSelect.value;
+      const sortedEntries = Object.entries(rankedWarsCache).sort((a, b) => {
+        const startA = Number((a[1].war || a[1]).start || 0);
+        const startB = Number((b[1].war || b[1]).start || 0);
+        return startB - startA;
+      });
+
+      warSelect.innerHTML = `<option value="">-- Select Ranked War (${sortedEntries.length}) --</option>`;
+      const nowSec = Math.floor(Date.now() / 1000);
+
+      for (const [warId, entry] of sortedEntries) {
+        const wInfo = entry.war || entry;
+        const startTs = Number(wInfo.start || 0);
+        const endTs = Number(wInfo.end || 0);
+        const enemyId = entry.factions
+          ? Object.keys(entry.factions).find(fid => Number(fid) !== detectedFactionId)
+          : "";
+        const enemyName = enemyId && entry.factions[enemyId]?.name
+          ? entry.factions[enemyId].name
+          : `Faction [${enemyId || "?"}]`;
+
+        let statusTag = "Completed";
+        if (startTs > nowSec) statusTag = "Upcoming";
+        else if (!endTs || endTs === 0) statusTag = "Active";
+
+        const opt = document.createElement("option");
+        opt.value = warId;
+        opt.textContent = `${formatTctDate(startTs)} vs ${enemyName} (${statusTag})`;
+        warSelect.appendChild(opt);
+      }
+
+      if (keepSelectedWar && prevWarId && rankedWarsCache[prevWarId]) {
+        warSelect.value = prevWarId;
+      } else if (sortedEntries.length > 0) {
+        const startedWar = sortedEntries.find(([, entry]) => Number((entry.war || entry).start || 0) <= nowSec);
+        const chosenId = (startedWar || sortedEntries[0])[0];
+        warSelect.value = chosenId;
+        applyRankedWarSelection(chosenId, detectedFactionId);
+      }
+
+      const fromTs = Math.max(0, (Number(document.getElementById("warStart").value) || (nowSec - 86400)) - 120);
+      const toTs = Math.max(Number(document.getElementById("warEnd").value) || nowSec, fromTs) + 120;
+
+      if (fromTs > nowSec) {
+        attacksMap = {};
+        recalculate();
+        return setStatus(
+          `Synced ${Object.keys(membersMap).length} members. Selected war hasn't started yet (${formatTctDate(fromTs)})—pick a completed war in the dropdown to load hits.`,
+          "ok"
+        );
+      }
+
+      let cursorFrom = fromTs;
+      let pagesFetched = 0;
+      const maxPages = 50;
+      const incomingAttacks = {};
+
+      for (let page = 0; page < maxPages; page++) {
+        if (cursorFrom > toTs) break;
+        setStatus(`Fetching attacks for ${formatTctDate(fromTs)} (page ${page + 1}, ${Object.keys(incomingAttacks).length} loaded)...`);
+
+        const atkRes = await fetch(
+          `https://api.torn.com/faction/?selections=attacksfull&from=${cursorFrom}&to=${toTs}&sort=ASC&key=${encodeURIComponent(key)}`
+        );
+        const atkData = await atkRes.json();
+        if (atkData.error) {
+          recalculate();
+          return setStatus(`Torn API Error (${atkData.error.code}): ${atkData.error.error}`, "err");
+        }
+
+        const batch = atkData.attacks || {};
+        const entries = Object.entries(batch);
+        pagesFetched += 1;
+        if (entries.length === 0) break;
+
+        let newInBatch = 0;
+        let newestTs = 0;
+        for (const [atkId, a] of entries) {
+          if (!incomingAttacks[atkId]) newInBatch += 1;
+          incomingAttacks[atkId] = a;
+          const t = Number(a.timestamp_ended || a.timestamp_started || 0);
+          if (t > newestTs) newestTs = t;
+        }
+
+        if (entries.length < 1000 || newInBatch === 0) {
+          break;
+        }
+        cursorFrom = Math.max(cursorFrom + 1, newestTs + 1);
+        await new Promise(r => setTimeout(r, 750));
+      }
+
+      attacksMap = incomingAttacks;
+
+      officialWarReport = null;
+      if (currentWarId) {
+        try {
+          setStatus("Fetching official ranked war report for exact hit counts...");
+          const reportRes = await fetch(
+            `https://api.torn.com/torn/${currentWarId}?selections=rankedwarreport&key=${encodeURIComponent(key)}`
+          );
+          const reportData = await reportRes.json();
+          if (!reportData.error && reportData.rankedwarreport) {
+            officialWarReport = reportData.rankedwarreport;
+            setStatus("Official war report loaded.", "ok");
+          }
+        } catch (e) {
+          console.warn("Failed to load rankedwarreport:", e);
+        }
+      }
+
+      chainReports = {};
+      try {
+        setStatus("Fetching chains during war period...");
+        let chainFrom = fromTs;
+        const allChains = {};
+        for (let page = 0; page < 10; page++) {
+          const chainRes = await fetch(
+            `https://api.torn.com/faction/?selections=chains&from=${chainFrom}&to=${toTs}&key=${encodeURIComponent(key)}`
+          );
+          const chainData = await chainRes.json();
+          if (chainData.error || !chainData.chains) break;
+          const batch = chainData.chains;
+          const entries = Object.entries(batch);
+          if (entries.length === 0) break;
+          Object.assign(allChains, batch);
+          if (entries.length < 100) break;
+          let maxEnd = 0;
+          for (const c of Object.values(batch)) {
+            const e = Number(c.end || 0);
+            if (e > maxEnd) maxEnd = e;
+          }
+          if (maxEnd <= chainFrom) break;
+          chainFrom = maxEnd + 1;
+          await new Promise(r => setTimeout(r, 600));
+        }
+
+        const qualifying = Object.entries(allChains).filter(([, c]) => Number(c.chain || 0) >= 10);
+        setStatus(`Found ${qualifying.length} chains of 10+ hits. Loading reports...`);
+
+        for (let i = 0; i < qualifying.length; i++) {
+          const [chainId] = qualifying[i];
+          if (i > 0 && i % 5 === 0) {
+            setStatus(`Loading chain reports (${i}/${qualifying.length})...`);
+          }
+          try {
+            const crRes = await fetch(
+              `https://api.torn.com/torn/${chainId}?selections=chainreport&key=${encodeURIComponent(key)}`
+            );
+            const crData = await crRes.json();
+            if (!crData.error && crData.chainreport) {
+              chainReports[chainId] = crData.chainreport;
+            }
+          } catch (e) {
+            console.warn(`Failed chainreport ${chainId}:`, e);
+          }
+          await new Promise(r => setTimeout(r, 500));
+        }
+        setStatus(`Loaded ${Object.keys(chainReports).length} chain reports.`, "ok");
+      } catch (e) {
+        console.warn("Chain fetch failed:", e);
+      }
+
+      try {
+        setStatus(`Enriching ${Object.keys(attacksMap).length} attacks with detailed data...`);
+        let detailCursor = fromTs;
+        for (let p = 0; p < 30; p++) {
+          if (detailCursor > toTs) break;
+          const detRes = await fetch(
+            `https://api.torn.com/faction/?selections=attacks&from=${detailCursor}&to=${toTs}&sort=ASC&key=${encodeURIComponent(key)}`
+          );
+          const detData = await detRes.json();
+          if (detData.error || !detData.attacks) break;
+          const detBatch = detData.attacks;
+          let detNewest = 0;
+          let detNew = 0;
+          for (const [id, a] of Object.entries(detBatch)) {
+            if (attacksMap[id]) {
+              attacksMap[id] = { ...attacksMap[id], ...a };
+              detNew++;
+            }
+            const t = Number(a.timestamp_ended || a.timestamp_started || 0);
+            if (t > detNewest) detNewest = t;
+          }
+          if (Object.keys(detBatch).length < 100 || detNew === 0) break;
+          detailCursor = detNewest + 1;
+          await new Promise(r => setTimeout(r, 600));
+        }
+      } catch (e) {
+        console.warn("Detail enrich failed:", e);
+      }
+
+      if (db && fromTs) {
+        if (Object.keys(incomingAttacks).length > 0) {
+          await db.ref(`wars/${fromTs}/attacks`).update(incomingAttacks);
+        }
+        const snap = await db.ref(`wars/${fromTs}/attacks`).once("value");
+        if (snap.exists()) attacksMap = snap.val();
+        await refreshSavedWarsList();
+        document.getElementById("savedWarSelect").value = String(fromTs);
+      }
+
+      const allAtks = Object.values(attacksMap);
+      const myHitsCount = allAtks.filter(a => Number(a.attacker_faction) === detectedFactionId).length;
+      const enemyId = Number(document.getElementById("enemyFactionId").value) || 0;
+      const warWinsCount = allAtks.filter(
+        a => Number(a.attacker_faction) === detectedFactionId &&
+             (Number(a.ranked_war) === 1 || Number(a.defender_faction) === enemyId) &&
+             WIN_RESULTS.has(a.result)
+      ).length;
+
+      recalculate();
+      const officialNote = officialWarReport ? " (using official rankedwarreport counts)" : "";
+      setStatus(
+        `Synced ${Object.keys(membersMap).length} members & ${allAtks.length} total attacks (${pagesFetched} page(s)) — ${myHitsCount} outgoing by [${detectedFactionId}], ${warWinsCount} war wins vs [${enemyId}]${officialNote}.`,
+        "ok"
+      );
+    } catch (err) {
+      setStatus(`Error while syncing: ${err.message}`, "err");
+    }
+  }
+
+  function isChainBonusHit(atk) {
+    const chainNum = Number(atk.chain ?? atk.chain_count ?? 0);
+    const modBonus = Number(atk.modifiers?.chain_bonus ?? atk.chain_bonus ?? atk.bonus ?? 0);
+    return modBonus >= 10 || CHAIN_BONUS_MILESTONES.has(chainNum);
+  }
+
+  function classifyHits(normalizeBonus = true) {
+    const startTs = Number(document.getElementById("warStart").value) || 0;
+    const endTs = Number(document.getElementById("warEnd").value) || Infinity;
+    const myFactionId = Number(document.getElementById("myFactionId").value) || 0;
+    const enemyId = Number(document.getElementById("enemyFactionId").value) || 0;
+    const outsideRespectFlat = Math.max(0, Number(document.getElementById("outsideHitRespect").value) || 2);
+
+    const officialMembers = officialWarReport?.factions?.[String(myFactionId)]?.members || {};
+
+    const validWins = Object.values(attacksMap)
+      .filter(a => {
+        if (!a) return false;
+        const matchesFaction = myFactionId ? Number(a.attacker_faction) === myFactionId : true;
+        const endTime = Number(a.timestamp_ended || a.timestamp_started || 0);
+        return matchesFaction && WIN_RESULTS.has(a.result) && endTime >= startTs && endTime <= endTs;
+      })
+      .sort((a, b) => Number(a.timestamp_ended || 0) - Number(b.timestamp_ended || 0));
+
+    const runs = [];
+    let currentRun = [];
+
+    for (const atk of validWins) {
+      const t = Number(atk.timestamp_ended || atk.timestamp_started || 0);
+      if (currentRun.length === 0) {
+        currentRun.push({ ...atk, _t: t });
+      } else {
+        const prevT = currentRun[currentRun.length - 1]._t;
+        if (t - prevT <= 300) {
+          currentRun.push({ ...atk, _t: t });
+        } else {
+          runs.push(currentRun);
+          currentRun = [{ ...atk, _t: t }];
+        }
+      }
+    }
+    if (currentRun.length > 0) runs.push(currentRun);
+
+    const stats = {};
+    for (const id of Object.keys(membersMap)) {
+      stats[id] = { warHits: 0, warRespect: 0, chainOutsideHits: 0, ignoredOutsideHits: 0, qualifyingSequence: [], fromOfficial: false };
+    }
+
+    for (const [uid, om] of Object.entries(officialMembers)) {
+      if (!stats[uid]) {
+        membersMap[uid] = {
+          id: uid,
+          name: om.name || `ID ${uid}`,
+          salaried: false,
+          excluded: false,
+          hitLimited: false,
+          payLimited: false
+        };
+        stats[uid] = { warHits: 0, warRespect: 0, chainOutsideHits: 0, ignoredOutsideHits: 0, qualifyingSequence: [], fromOfficial: false };
+      }
+    }
+
+    for (const run of runs) {
+      const isChain = run.length >= 10;
+      for (const atk of run) {
+        const uid = String(atk.attacker_id);
+        if (!stats[uid]) {
+          membersMap[uid] = {
+            id: uid,
+            name: atk.attacker_name || `ID ${uid}`,
+            salaried: false,
+            excluded: false,
+            hitLimited: false,
+            payLimited: false
+          };
+          stats[uid] = { warHits: 0, warRespect: 0, chainOutsideHits: 0, ignoredOutsideHits: 0, qualifyingSequence: [], fromOfficial: false };
+        }
+
+        const isWarTarget = (Number(atk.ranked_war) === 1) || (enemyId && Number(atk.defender_faction) === enemyId);
+        if (isWarTarget) {
+          const rawResp = Number(atk.respect ?? atk.respect_gain ?? 0);
+          let usedResp = rawResp;
+          if (normalizeBonus && isChainBonusHit(atk)) {
+            usedResp = 10;
+          }
+          stats[uid].warHits += 1;
+          stats[uid].warRespect += rawResp;
+          stats[uid].qualifyingSequence.push({ type: "war", respect: usedResp });
+        } else if (isChain) {
+          stats[uid].chainOutsideHits += 1;
+          stats[uid].qualifyingSequence.push({ type: "outsideChain", respect: outsideRespectFlat });
+        } else {
+          stats[uid].ignoredOutsideHits += 1;
+        }
+      }
+    }
+
+    for (const [uid, om] of Object.entries(officialMembers)) {
+      if (!membersMap[uid]) {
+        membersMap[uid] = {
+          id: uid,
+          name: om.name || `ID ${uid}`,
+          salaried: false,
+          excluded: false,
+          hitLimited: false,
+          payLimited: false
+        };
+      }
+      if (!stats[uid]) {
+        stats[uid] = { warHits: 0, warRespect: 0, chainOutsideHits: 0, ignoredOutsideHits: 0, qualifyingSequence: [], fromOfficial: false };
+      }
+
+      const officialHits = Number(om.attacks) || 0;
+      const officialScore = Number(om.score) || 0;
+      const currentWarHits = stats[uid].warHits;
+
+      if (officialHits > currentWarHits || (officialHits > 0 && currentWarHits === 0)) {
+        const missing = Math.max(0, officialHits - currentWarHits);
+        const avg = officialHits > 0 ? officialScore / officialHits : 0;
+        for (let i = 0; i < missing; i++) {
+          stats[uid].qualifyingSequence.push({ type: "war", respect: avg });
+        }
+        stats[uid].warHits = officialHits;
+        stats[uid].warRespect = officialScore;
+        stats[uid].fromOfficial = true;
+      }
+
+      const m = membersMap[uid];
+      if (m) {
+        if (m.manualWarHits !== undefined && m.manualWarHits !== null && m.manualWarHits !== "") {
+          stats[uid].warHits = Number(m.manualWarHits) || 0;
+          stats[uid].fromOfficial = false;
+        }
+        if (m.manualWarRespect !== undefined && m.manualWarRespect !== null && m.manualWarRespect !== "") {
+          stats[uid].warRespect = Number(m.manualWarRespect) || 0;
+        }
+        if (m.manualNormRespect !== undefined && m.manualNormRespect !== null && m.manualNormRespect !== "") {
+          const norm = Number(m.manualNormRespect) || 0;
+          stats[uid].qualifyingSequence = stats[uid].qualifyingSequence.filter(item => item.type !== "war");
+          if (norm > 0 || stats[uid].warHits > 0) {
+            stats[uid].qualifyingSequence.unshift({ type: "war", respect: norm });
+          }
+        }
+      }
+    }
+
+    return stats;
+  }
+
+  function distributeMoneyCapFirst(items, totalPool, uncappedWeightKey, hitCappedWeightKey, capFlagKey, payoutCap) {
+    const payouts = new Array(items.length).fill(0);
+    const hitMoneyCap = new Array(items.length).fill(false);
+    if (totalPool <= 0 || items.length === 0) return { payouts, hitMoneyCap };
+
+    const active = new Set();
+    for (let i = 0; i < items.length; i++) {
+      if ((Number(items[i][uncappedWeightKey]) || 0) > 0) active.add(i);
+    }
+
+    let remainingBudget = totalPool;
+    const hasCap = payoutCap > 0;
+
+    if (hasCap) {
+      while (active.size > 0 && remainingBudget > 0) {
+        let uncappedSum = 0;
+        for (const idx of active) {
+          uncappedSum += Number(items[idx][uncappedWeightKey]) || 0;
+        }
+        if (uncappedSum <= 0) break;
+
+        let cappedAny = false;
+        for (const idx of Array.from(active)) {
+          const w = Number(items[idx][uncappedWeightKey]) || 0;
+          const share = remainingBudget * (w / uncappedSum);
+          if (items[idx][capFlagKey] && share >= payoutCap) {
+            payouts[idx] = Math.floor(payoutCap);
+            hitMoneyCap[idx] = true;
+            remainingBudget = Math.max(0, remainingBudget - payouts[idx]);
+            active.delete(idx);
+            cappedAny = true;
+          }
+        }
+        if (!cappedAny) break;
+      }
+    }
+
+    while (active.size > 0 && remainingBudget > 0) {
+      let cappedWeightSum = 0;
+      for (const idx of active) {
+        cappedWeightSum += Number(items[idx][hitCappedWeightKey]) || 0;
+      }
+      if (cappedWeightSum <= 0) break;
+
+      let cappedAny = false;
+      for (const idx of Array.from(active)) {
+        const w = Number(items[idx][hitCappedWeightKey]) || 0;
+        const share = remainingBudget * (w / cappedWeightSum);
+        if (hasCap && items[idx][capFlagKey] && share >= payoutCap) {
+          payouts[idx] = Math.floor(payoutCap);
+          hitMoneyCap[idx] = true;
+          remainingBudget = Math.max(0, remainingBudget - payouts[idx]);
+          active.delete(idx);
+          cappedAny = true;
+        }
+      }
+
+      if (!cappedAny) {
+        for (const idx of active) {
+          const w = Number(items[idx][hitCappedWeightKey]) || 0;
+          payouts[idx] = Math.floor(remainingBudget * (w / cappedWeightSum));
+        }
+        break;
+      }
+    }
+
+    return { payouts, hitMoneyCap };
+  }
+
+  function updateSuggestions(netAfterTax, factionCutPct, totalHits, totalAdjRespect) {
+    const available = Math.max(0, netAfterTax * (1 - factionCutPct / 100));
+    const suggestHitEl = document.getElementById("suggestHit");
+    const suggestRespEl = document.getElementById("suggestRespect");
+
+    const hitRate = totalHits > 0 ? Math.floor(available / totalHits) : 0;
+    const respRate = totalAdjRespect > 0 ? Math.floor(available / totalAdjRespect) : 0;
+
+    if (suggestHitEl) {
+      suggestHitEl.textContent = totalHits > 0
+        ? `Suggested: ${formatMoney(hitRate)} / hit (click to apply)`
+        : "Suggested: —";
+      suggestHitEl.dataset.rate = hitRate;
+    }
+    if (suggestRespEl) {
+      suggestRespEl.textContent = totalAdjRespect > 0
+        ? `Suggested: ${formatMoney(respRate)} / respect (click to apply)`
+        : "Suggested: —";
+      suggestRespEl.dataset.rate = respRate;
+    }
+  }
+
+  function applySuggestedHit() {
+    const el = document.getElementById("suggestHit");
+    const rate = Number(el?.dataset.rate) || 0;
+    if (rate > 0) {
+      document.getElementById("payPerHit").value = Number(rate).toLocaleString("en-US");
+      recalculate();
+    }
+  }
+
+  function applySuggestedRespect() {
+    const el = document.getElementById("suggestRespect");
+    const rate = Number(el?.dataset.rate) || 0;
+    if (rate > 0) {
+      document.getElementById("payPerRespect").value = Number(rate).toLocaleString("en-US");
+      recalculate();
+    }
+  }
+
+  function calculateRRPoints() {
+    const myFactionId = Number(document.getElementById("myFactionId").value) || 0;
+    const officialMembers = officialWarReport?.factions?.[String(myFactionId)]?.members || {};
+
+    const points = {};
+
+    for (const [uid, om] of Object.entries(officialMembers)) {
+      const hits = Number(om.attacks) || 0;
+      points[uid] = { warHits: hits, warPoints: hits * 2, chainHits: 0, chainPoints: 0 };
+    }
+
+    for (const report of Object.values(chainReports)) {
+      const warHitsInChain = Number(report.warhits || 0);
+      if (warHitsInChain <= 0) continue;
+
+      const members = report.members || {};
+      for (const [uid, m] of Object.entries(members)) {
+        const atks = Number(m.attacks) || 0;
+        if (atks <= 0) continue;
+        if (!points[uid]) {
+          points[uid] = { warHits: 0, warPoints: 0, chainHits: 0, chainPoints: 0 };
+        }
+        points[uid].chainHits += atks;
+        points[uid].chainPoints += atks;
+      }
+    }
+
+    for (const id of Object.keys(membersMap)) {
+      if (!points[id]) {
+        points[id] = { warHits: 0, warPoints: 0, chainHits: 0, chainPoints: 0 };
+      }
+    }
+
+    return points;
+  }
+
+  function recalculate() {
+    const payoutMode = document.getElementById("payoutMode").value;
+    const sellAmount = parseCash(document.getElementById("sellAmount").value);
+    const sellTaxPct = Math.max(0, Number(document.getElementById("sellTaxPct").value) || 0);
+    const payPerHit = parseCash(document.getElementById("payPerHit").value);
+    const payPerRespect = parseCash(document.getElementById("payPerRespect").value);
+    const factionCutPct = Math.max(0, Number(document.getElementById("factionCutPct").value) || 0);
+    const salariedPct = Math.max(0, Number(document.getElementById("salariedPct").value) || 0);
+    const outsideHitRespect = Math.max(0, Number(document.getElementById("outsideHitRespect").value) || 0);
+    const normalizeBonus = document.getElementById("normalizeChainBonus").value === "yes";
+    const salariedEarnHits = document.getElementById("salariedEarnHits").value === "yes";
+    const hitLimit = Math.max(0, Math.floor(Number(document.getElementById("hitLimit").value) || 0));
+    const payoutLimit = Math.max(0, Number(document.getElementById("payoutLimit").value) || 0);
+
+    const netAfterTax = Math.floor(sellAmount * (1 - sellTaxPct / 100));
+    const salariedMembers = Object.values(membersMap).filter(m => m.salaried && !m.excluded);
+    const hitStats = classifyHits(normalizeBonus);
+    const rrPointsMap = payoutMode === "rr_points" ? calculateRRPoints() : null;
+
+    const rows = Object.values(membersMap).map(m => {
+      const s = hitStats[m.id] || {
+        warHits: 0,
+        warRespect: 0,
+        chainOutsideHits: 0,
+        ignoredOutsideHits: 0,
+        qualifyingSequence: []
+      };
+
+      const rr = rrPointsMap?.[m.id] || { warHits: 0, warPoints: 0, chainHits: 0, chainPoints: 0 };
+      const totalPoints = (rr.warPoints || 0) + (rr.chainPoints || 0);
+
+      const rawHitsMade = s.warHits;
+
+      let rawNormWarRespect = 0;
+      for (const item of s.qualifyingSequence) {
+        if (item.type === "war") rawNormWarRespect += item.respect;
+      }
+      const rawWeightedRespect = rawNormWarRespect + (s.chainOutsideHits * outsideHitRespect);
+
+      const hasHitCap = m.hitLimited && hitLimit > 0 && (rawHitsMade > hitLimit || s.qualifyingSequence.length > hitLimit);
+      const hitLimitedSeq = hasHitCap ? s.qualifyingSequence.slice(0, hitLimit) : s.qualifyingSequence;
+
+      let hitLimitedWeightedRespect = 0;
+      for (const item of hitLimitedSeq) {
+        if (item.type === "war") hitLimitedWeightedRespect += item.respect;
+        else hitLimitedWeightedRespect += outsideHitRespect;
+      }
+      const hitLimitedHitsMade = hasHitCap ? Math.min(rawHitsMade, hitLimit) : rawHitsMade;
+
+      const isPayable = !m.excluded && (!m.salaried || salariedEarnHits);
+      return {
+        ...m,
+        ...s,
+        rawHitsMade,
+        rawWeightedRespect,
+        hasHitCap,
+        hitLimitedHitsMade,
+        hitLimitedWeightedRespect,
+        uncappedEligibleRespect: isPayable ? rawWeightedRespect : 0,
+        uncappedEligibleHits: isPayable ? rawHitsMade : 0,
+        hitLimitedEligibleRespect: isPayable ? hitLimitedWeightedRespect : 0,
+        hitLimitedEligibleHits: isPayable ? hitLimitedHitsMade : 0,
+        warPoints: rr.warPoints || 0,
+        chainPoints: rr.chainPoints || 0,
+        totalPoints,
+        chainHits: rr.chainHits || 0
+      };
+    });
+
+    const salariedPoolEl = document.getElementById("salariedPoolAmt");
+    salariedPoolEl.classList.remove("neg");
+
+    let totalWeightedRespect = 0;
+    let totalHitsMade = 0;
+
+    if (payoutMode === "rr_points") {
+      const factionCut = Math.floor(netAfterTax * (factionCutPct / 100));
+      const pool = Math.max(0, netAfterTax - factionCut);
+
+      let totalPointsAll = 0;
+      const payableRows = rows.filter(r => !r.excluded && r.totalPoints > 0);
+      for (const r of payableRows) totalPointsAll += r.totalPoints;
+
+      const perPoint = totalPointsAll > 0 ? pool / totalPointsAll : 0;
+
+      latestRows = rows.map(r => {
+        if (r.excluded) {
+          return {
+            ...r,
+            countedHitsMade: 0,
+            isHitCapped: false,
+            weightedRespect: 0,
+            salaryPay: 0,
+            respectPay: 0,
+            hitPay: 0,
+            totalPay: 0,
+            isRespectPayCapped: false,
+            isHitPayCapped: false,
+            isEarnedPayCapped: false
+          };
+        }
+        const pay = Math.floor(r.totalPoints * perPoint);
+        return {
+          ...r,
+          countedHitsMade: r.warHits,
+          isHitCapped: false,
+          weightedRespect: r.weightedRespect || 0,
+          salaryPay: 0,
+          respectPay: 0,
+          hitPay: 0,
+          totalPay: pay,
+          isRespectPayCapped: false,
+          isHitPayCapped: false,
+          isEarnedPayCapped: false
+        };
+      });
+
+      sortLatestRows();
+
+      document.getElementById("netAfterTax").textContent = formatMoney(netAfterTax);
+      document.getElementById("hitPoolAmt").textContent = totalPointsAll.toLocaleString("en-US") + " pts";
+      salariedPoolEl.textContent = formatMoney(Math.floor(perPoint));
+      document.getElementById("factionCutAmt").textContent = formatMoney(factionCut);
+      document.getElementById("totalRespect").textContent = totalPointsAll.toFixed(0);
+      document.getElementById("totalQualifyingHits").textContent = payableRows.length.toLocaleString("en-US") + " members";
+      const suggestHitEl = document.getElementById("suggestHit");
+      const suggestRespEl = document.getElementById("suggestRespect");
+      if (suggestHitEl) suggestHitEl.textContent = "";
+      if (suggestRespEl) suggestRespEl.textContent = "";
+
+      renderTableHeaders();
+      renderTable();
+      return;
+    }
+
+    if (payoutMode === "fixed_rate") {
+      const hasMoneyCap = payoutLimit > 0;
+      let totalEarnedPaid = 0;
+
+      const computed = rows.map(r => {
+        if (r.excluded) {
+          return {
+            ...r,
+            countedHitsMade: 0,
+            isHitCapped: false,
+            weightedRespect: 0,
+            respectPay: 0,
+            hitPay: 0,
+            earnedPay: 0,
+            isRespectPayCapped: false,
+            isHitPayCapped: false,
+            isEarnedPayCapped: false
+          };
+        }
+
+        const isPayable = !r.salaried || salariedEarnHits;
+        if (!isPayable) {
+          return {
+            ...r,
+            countedHitsMade: r.rawHitsMade,
+            isHitCapped: false,
+            weightedRespect: r.rawWeightedRespect,
+            respectPay: 0,
+            hitPay: 0,
+            earnedPay: 0,
+            isRespectPayCapped: false,
+            isHitPayCapped: false,
+            isEarnedPayCapped: false
+          };
+        }
+
+        const uncappedHitPay = Math.floor(r.rawHitsMade * payPerHit);
+        const uncappedRespectPay = Math.floor(r.rawWeightedRespect * payPerRespect);
+        const uncappedCombined = uncappedHitPay + uncappedRespectPay;
+
+        const hitsMoneyCapFirst = hasMoneyCap && r.payLimited && uncappedCombined >= payoutLimit;
+        const isHitCapped = r.hasHitCap && !hitsMoneyCapFirst;
+
+        const countedHitsMade = isHitCapped ? r.hitLimitedHitsMade : r.rawHitsMade;
+        const weightedRespect = isHitCapped ? r.hitLimitedWeightedRespect : r.rawWeightedRespect;
+
+        totalHitsMade += countedHitsMade;
+        totalWeightedRespect += weightedRespect;
+
+        let rawHitPay = Math.floor(countedHitsMade * payPerHit);
+        let rawRespectPay = Math.floor(weightedRespect * payPerRespect);
+        let earnedPay = rawHitPay + rawRespectPay;
+        let isEarnedPayCapped = false;
+
+        if (hasMoneyCap && r.payLimited && earnedPay >= payoutLimit) {
+          const capFloor = Math.floor(payoutLimit);
+          isEarnedPayCapped = true;
+          if (earnedPay > 0) {
+            rawHitPay = Math.floor(capFloor * (rawHitPay / earnedPay));
+            rawRespectPay = capFloor - rawHitPay;
+          }
+          earnedPay = capFloor;
+        }
+
+        totalEarnedPaid += earnedPay;
+
+        return {
+          ...r,
+          countedHitsMade,
+          isHitCapped,
+          weightedRespect,
+          respectPay: rawRespectPay,
+          hitPay: rawHitPay,
+          earnedPay,
+          isRespectPayCapped: isEarnedPayCapped && rawRespectPay > 0,
+          isHitPayCapped: isEarnedPayCapped && rawHitPay > 0,
+          isEarnedPayCapped
+        };
+      });
+
+      const remainderRaw = netAfterTax - totalEarnedPaid;
+      const remainderPositive = Math.max(0, remainderRaw);
+      const salaryPerPerson = salariedMembers.length > 0
+        ? Math.floor(remainderPositive / salariedMembers.length)
+        : 0;
+      const totalSalaryPaid = salaryPerPerson * salariedMembers.length;
+      const unallocatedAmt = Math.max(0, remainderRaw - totalSalaryPaid);
+
+      latestRows = computed.map(r => {
+        const salaryPay = (!r.excluded && r.salaried) ? salaryPerPerson : 0;
+        const totalPay = salaryPay + r.earnedPay;
+        return { ...r, salaryPay, totalPay };
+      });
+
+      sortLatestRows();
+
+      document.getElementById("netAfterTax").textContent = formatMoney(netAfterTax);
+      document.getElementById("hitPoolAmt").textContent = formatMoney(totalEarnedPaid);
+      salariedPoolEl.textContent = remainderRaw < 0
+        ? `-${formatMoney(Math.abs(remainderRaw))}`
+        : formatMoney(totalSalaryPaid);
+      if (remainderRaw < 0) salariedPoolEl.classList.add("neg");
+      document.getElementById("factionCutAmt").textContent = formatMoney(unallocatedAmt);
+      document.getElementById("totalRespect").textContent = totalWeightedRespect.toFixed(2);
+      document.getElementById("totalQualifyingHits").textContent = totalHitsMade.toLocaleString("en-US");
+      updateSuggestions(netAfterTax, factionCutPct, totalHitsMade, totalWeightedRespect);
+    } else {
+      const baseFactionCut = netAfterTax * (factionCutPct / 100);
+      const distributable = netAfterTax - baseFactionCut;
+      const salariedPool = salariedMembers.length > 0 ? distributable * (salariedPct / 100) : 0;
+      const remainingPool = distributable - salariedPool;
+
+      const respectRes = distributeMoneyCapFirst(
+        rows,
+        remainingPool,
+        "uncappedEligibleRespect",
+        "hitLimitedEligibleRespect",
+        "payLimited",
+        payoutLimit
+      );
+      const hitRes = distributeMoneyCapFirst(
+        rows,
+        netAfterTax,
+        "uncappedEligibleHits",
+        "hitLimitedEligibleHits",
+        "payLimited",
+        payoutLimit
+      );
+
+      const salaryPerPerson = salariedMembers.length > 0 ? Math.floor(salariedPool / salariedMembers.length) : 0;
+      let totalDistributed = 0;
+
+      latestRows = rows.map((r, idx) => {
+        if (r.excluded) {
+          return {
+            ...r,
+            countedHitsMade: 0,
+            isHitCapped: false,
+            weightedRespect: 0,
+            salaryPay: 0,
+            respectPay: 0,
+            hitPay: 0,
+            totalPay: 0,
+            isRespectPayCapped: false,
+            isHitPayCapped: false,
+            isEarnedPayCapped: false
+          };
+        }
+
+        const isRespectPayCapped = Boolean(respectRes.hitMoneyCap[idx]);
+        const isHitPayCapped = Boolean(hitRes.hitMoneyCap[idx]);
+        const isHitCapped = r.hasHitCap && !isRespectPayCapped;
+
+        const countedHitsMade = isHitCapped ? r.hitLimitedHitsMade : r.rawHitsMade;
+        const weightedRespect = isHitCapped ? r.hitLimitedWeightedRespect : r.rawWeightedRespect;
+
+        const isPayable = !r.salaried || salariedEarnHits;
+        if (isPayable) {
+          totalWeightedRespect += weightedRespect;
+          totalHitsMade += countedHitsMade;
+        }
+
+        const salaryPay = r.salaried ? salaryPerPerson : 0;
+        const respectPay = respectRes.payouts[idx] || 0;
+        const hitPay = hitRes.payouts[idx] || 0;
+        const totalPay = salaryPay + respectPay;
+        totalDistributed += totalPay;
+
+        return {
+          ...r,
+          countedHitsMade,
+          isHitCapped,
+          weightedRespect,
+          salaryPay,
+          respectPay,
+          hitPay,
+          totalPay,
+          isRespectPayCapped,
+          isHitPayCapped,
+          isEarnedPayCapped: isRespectPayCapped
+        };
+      });
+
+      sortLatestRows();
+
+      const finalFactionCut = Math.max(0, Math.floor(netAfterTax - totalDistributed));
+
+      document.getElementById("netAfterTax").textContent = formatMoney(netAfterTax);
+      document.getElementById("hitPoolAmt").textContent = formatMoney(Math.floor(remainingPool));
+      salariedPoolEl.textContent = formatMoney(salaryPerPerson * salariedMembers.length);
+      document.getElementById("factionCutAmt").textContent = formatMoney(finalFactionCut);
+      document.getElementById("totalRespect").textContent = totalWeightedRespect.toFixed(2);
+      document.getElementById("totalQualifyingHits").textContent = totalHitsMade.toLocaleString("en-US");
+      updateSuggestions(netAfterTax, factionCutPct, totalHitsMade, totalWeightedRespect);
+    }
+
+    renderTableHeaders();
+    renderTable();
+  }
+
+  function renderTable() {
+    const tbody = document.getElementById("memberTableBody");
+    if (latestRows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="17" style="text-align:center; color:var(--muted); padding:16px;">No members loaded yet. Sync from Torn or select a saved war.</td></tr>`;
+      return;
+    }
+
+    const disabled = editsLocked ? "disabled" : "";
+    const inputStyle = "width:64px; height:24px; padding:1px 4px; font-size:0.75rem; border:1px solid var(--border); background:#0d1117; color:var(--text); border-radius:4px; text-align:right;";
+
+    tbody.innerHTML = latestRows.map(r => `
+      <tr class="${r.excluded ? "excluded-row" : ""}">
+        <td><input type="checkbox" ${disabled} name="salaried_${escapeHtml(r.id)}" ${r.salaried ? "checked" : ""} onchange="toggleMemberFlag('${escapeHtml(r.id)}', 'salaried', this.checked)" /></td>
+        <td><input type="checkbox" ${disabled} name="excluded_${escapeHtml(r.id)}" ${r.excluded ? "checked" : ""} onchange="toggleMemberFlag('${escapeHtml(r.id)}', 'excluded', this.checked)" /></td>
+        <td><input type="checkbox" ${disabled} name="hitLimited_${escapeHtml(r.id)}" ${r.hitLimited ? "checked" : ""} onchange="toggleMemberFlag('${escapeHtml(r.id)}', 'hitLimited', this.checked)" /></td>
+        <td><input type="checkbox" ${disabled} name="payLimited_${escapeHtml(r.id)}" ${r.payLimited ? "checked" : ""} onchange="toggleMemberFlag('${escapeHtml(r.id)}', 'payLimited', this.checked)" /></td>
+        <td>${escapeHtml(r.name)} [${escapeHtml(r.id)}]</td>
+        <td>
+          <div class="val-wrap">
+            ${editsLocked
+              ? `<span class="num">${r.warHits}</span>${r.fromOfficial ? `<span class="cap-badge" title="Filled from official ranked war report">*</span>` : `<span class="cap-badge"></span>`}${r.isHitCapped ? `<span class="cap-badge">(${r.countedHitsMade})</span>` : ""}`
+              : `<input type="number" step="1" min="0" value="${r.warHits}" style="${inputStyle}" onchange="updateManualOverride('${escapeHtml(r.id)}', 'hits', this.value)" />${r.fromOfficial ? `<span class="cap-badge">*</span>` : `<span class="cap-badge"></span>`}`
+            }
+          </div>
+        </td>
+        <td>
+          <div class="val-wrap">
+            ${editsLocked
+              ? `<span class="num">${r.warRespect.toFixed(2)}</span>${r.fromOfficial ? `<span class="cap-badge">*</span>` : `<span class="cap-badge"></span>`}`
+              : `<input type="number" step="0.01" min="0" value="${r.warRespect.toFixed(2)}" style="${inputStyle}" onchange="updateManualOverride('${escapeHtml(r.id)}', 'respect', this.value)" />${r.fromOfficial ? `<span class="cap-badge">*</span>` : `<span class="cap-badge"></span>`}`
+            }
+          </div>
+        </td>
+        <td>
+          <div class="val-wrap">
+            ${editsLocked
+              ? `<strong class="num">${r.weightedRespect.toFixed(2)}</strong>${r.fromOfficial ? `<span class="cap-badge">*</span>` : `<span class="cap-badge"></span>`}`
+              : `<input type="number" step="0.01" min="0" value="${r.weightedRespect.toFixed(2)}" style="${inputStyle} font-weight:700;" onchange="updateManualOverride('${escapeHtml(r.id)}', 'norm', this.value)" />${r.fromOfficial ? `<span class="cap-badge">*</span>` : `<span class="cap-badge"></span>`}`
+            }
+          </div>
+        </td>
+        <td style="color: var(--accent); font-weight: 600;">${r.warPoints || 0}</td>
+        <td style="color: var(--accent);">${r.chainPoints || 0}</td>
+        <td style="color: var(--text); font-weight: 700;">${r.totalPoints || 0}</td>
+        <td>${r.chainOutsideHits}</td>
+        <td style="color: var(--muted)">${r.ignoredOutsideHits}</td>
+        <td>${formatMoney(r.salaryPay)}</td>
+        <td style="color: var(--green);">${formatMoney(r.respectPay)}${r.isRespectPayCapped ? `<span class="cap-badge" title="Capped at Max Payout Limit">MAX</span>` : ""}</td>
+        <td style="color: var(--amber);">${formatMoney(r.hitPay)}${r.isHitPayCapped ? `<span class="cap-badge" title="Capped at Max Payout Limit">MAX</span>` : ""}</td>
+        <td style="color: var(--text); font-weight: 700;">${formatMoney(r.totalPay)}${r.isEarnedPayCapped ? `<span class="cap-badge" title="Capped at Max Payout Limit">MAX</span>` : ""}</td>
+      </tr>
+    `).join("");
+  }
+
+  function toggleEditLock() {
+    editsLocked = !editsLocked;
+    const btn = document.getElementById("lockToggleBtn");
+    if (btn) {
+      btn.textContent = editsLocked ? "Locked" : "Unlocked";
+      btn.style.background = editsLocked ? "#263042" : "#b45309";
+    }
+    renderTable();
+  }
+
+  function updateManualOverride(id, field, value) {
+    if (!membersMap[id]) return;
+    const num = value === "" ? undefined : Number(value);
+    if (field === "hits") membersMap[id].manualWarHits = num;
+    else if (field === "respect") membersMap[id].manualWarRespect = num;
+    else if (field === "norm") membersMap[id].manualNormRespect = num;
+    recalculate();
+  }
+
+  function clearManualOverride(id, field) {
+    if (!membersMap[id]) return;
+    if (field === "hits") delete membersMap[id].manualWarHits;
+    else if (field === "respect") delete membersMap[id].manualWarRespect;
+    else if (field === "norm") delete membersMap[id].manualNormRespect;
+    recalculate();
+  }
+
+  async function saveWarToFirebase() {
+    if (!db) return setStatus("Firebase DB is not connected.", "err");
+    const warKey = document.getElementById("warStart").value.trim() || "manual";
+    const warSelect = document.getElementById("rankedWarSelect");
+    const selectedLabel = warSelect.options[warSelect.selectedIndex]?.textContent || "";
+    const vsMatch = selectedLabel.match(/vs\s+(.+?)\s+\(/);
+
+    try {
+      await db.ref(`wars/${warKey}`).update({
+        members: membersMap,
+        payoutConfig: {
+          payoutMode: document.getElementById("payoutMode").value,
+          warStart: Number(document.getElementById("warStart").value) || 0,
+          warEnd: Number(document.getElementById("warEnd").value) || 0,
+          myFactionId: Number(document.getElementById("myFactionId").value) || 0,
+          enemyFactionId: Number(document.getElementById("enemyFactionId").value) || 0,
+          enemyName: vsMatch ? vsMatch[1] : "",
+          sellAmount: parseCash(document.getElementById("sellAmount").value),
+          sellTaxPct: Number(document.getElementById("sellTaxPct").value) || 0,
+          payPerHit: parseCash(document.getElementById("payPerHit").value),
+          payPerRespect: parseCash(document.getElementById("payPerRespect").value),
+          factionCutPct: Number(document.getElementById("factionCutPct").value) || 0,
+          salariedPct: Number(document.getElementById("salariedPct").value) || 0,
+          outsideHitRespect: Number(document.getElementById("outsideHitRespect").value) || 0,
+          normalizeChainBonus: document.getElementById("normalizeChainBonus").value,
+          salariedEarnHits: document.getElementById("salariedEarnHits").value,
+          hitLimit: Math.max(0, Math.floor(Number(document.getElementById("hitLimit").value) || 0)),
+          payoutLimit: Math.max(0, Number(document.getElementById("payoutLimit").value) || 0),
+          salariedIds: Object.values(membersMap).filter(m => m.salaried).map(m => m.id),
+          excludedIds: Object.values(membersMap).filter(m => m.excluded).map(m => m.id),
+          hitLimitedIds: Object.values(membersMap).filter(m => m.hitLimited).map(m => m.id),
+          payLimitedIds: Object.values(membersMap).filter(m => m.payLimited).map(m => m.id),
+          savedAt: Date.now()
+        }
+      });
+      await refreshSavedWarsList();
+      document.getElementById("savedWarSelect").value = warKey;
+      setStatus("Saved war roster, flags, limits, and payout settings to Firebase (API key excluded).", "ok");
+    } catch (err) {
+      setStatus(`Failed to save war: ${err.message}`, "err");
+    }
+  }
+
+  function copyPayoutList() {
+    const lines = latestRows
+      .filter(r => !r.excluded && r.totalPay > 0)
+      .map(r => `${r.name} [${r.id}] - ${formatMoney(r.totalPay)}`);
+    if (lines.length === 0) return setStatus("No payouts above $0 to copy.", "err");
+    navigator.clipboard.writeText(lines.join("\n"));
+    setStatus(`Copied ${lines.length} member payouts to clipboard.`, "ok");
+  }
+
+  function parseCash(val) {
+    if (val === undefined || val === null) return 0;
+    const cleaned = String(val).replace(/[^0-9.-]/g, "");
+    return Math.max(0, Number(cleaned) || 0);
+  }
+
+  function formatCashInput(el) {
+    if (!el) return;
+    const raw = el.value.replace(/[^0-9]/g, "");
+    if (raw === "") {
+      el.value = "";
+      return;
+    }
+    const num = Number(raw);
+    el.value = num.toLocaleString("en-US");
+    try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) {}
+  }
+
+  function formatMoney(n) {
+    return "$" + Number(n || 0).toLocaleString("en-US");
+  }
+
+  function setStatus(msg, type = "") {
+    const el = document.getElementById("status");
+    if (!el) return;
+    el.textContent = msg;
+    el.className = "status" + (type ? ` ${type}` : "");
+  }
+
+  loadLocalApiKey();
+  renderTableHeaders();
+  onPayoutModeChange();
+  setTimeout(persistLocalApiKey, 100);
+  if (db) {
+    refreshSavedWarsList().then(() => {
+      const keyPresent = (document.getElementById("apiKey")?.value || "").trim().length >= 8;
+      setStatus(keyPresent
+        ? "Connected. API key detected — click Sync to load wars."
+        : "Connected to RazersAllianceWarPayout DB. Enter your Torn API key and click Sync.",
+        "ok");
+    });
+  } else {
+    setStatus("Running in local/Torn mode (Firebase SDK unavailable—check browser console).", "err");
+  }
+</script>
+</body>
+</html>
+
+If it still rejects a specific key when you click **Sync War & Attacks from Torn**, check the status line for the exact Torn error code (for example, `Incorrect key` or insufficient faction access level for the key you pasted)—paste that error message here and I can inspect it directly.
